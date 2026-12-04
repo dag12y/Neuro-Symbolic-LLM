@@ -125,3 +125,53 @@ model revision, quantization, context size and request lengths affect both
 time and GPU memory. At four bits the weights alone are roughly 2 GB for
 4B, 4 GB for 8B and 13.5 GB for 27B. Reserve additional memory for runtime
 and the configured 24K–32K context. Use the team server for the 27B run.
+
+## Paired feedback experiment on Kaggle
+
+The [experimental report](correction_experiment.md) records the completed
+pilot and full comparison and identifies the private execution archives.
+Use the frozen M5C.4 bundle for an exact rerun. Its `current/` tree contains
+the production feedback and shared harness. Its `overlay/` tree contains
+the three revised parser files. Build the revised tree by copying
+`current/` and applying `overlay/` at its root. The bundle manifest hashes
+both trees. The saved notebook provisions two independently pinned Ollama
+servers and verifies the generation contract before launching the workers.
+
+In either tree, the following commands show the order for a single shard
+after Ollama setup. Run the other shard concurrently with its own
+`OLLAMA_HOST`, input, and output directory. Set absolute paths for
+`SHARD`, `RUN`, and `REVISED_CODE`, and set `MODEL_REVISION` to the
+verified Ollama digest. Run the first two commands from the bundle’s
+`current/` directory.
+
+```bash
+common=(--input "$SHARD" --sample representative --profile ollama_catalog
+        --model-revision "$MODEL_REVISION" --require-structured-output)
+
+python -m scripts.benchmark_parser_corrections "${common[@]}" \
+  --max-budget 0 --output-dir "$RUN/baseline"
+python -m scripts.benchmark_parser_corrections "${common[@]}" \
+  --baseline-from "$RUN/baseline" --output-dir "$RUN/current"
+(cd "$REVISED_CODE" && python -m scripts.benchmark_parser_corrections "${common[@]}" \
+  --baseline-from "$RUN/baseline" --output-dir "$RUN/revised")
+```
+
+The harness validates input, configuration, model, initial prompt, and
+extraction schema identities before reuse. It copies the shared budget-0
+artifacts and revalidates saved failures locally before the first
+correction to render feedback for the active tree. The baseline’s measured
+time and calls appear in both cumulative series. It is executed once per
+shard.
+
+Use `--resume` on an interrupted benchmark with the same arguments and
+output directory. Completed rounds are fingerprinted. An interrupted round
+recovers its export checkpoint. The prompt journal records generation
+requests, including any attempts repeated during recovery.
+
+Each budget records SHA-256 hashes of rendered generation prompts and
+canonical failed JSON. Repeated prompts match a prompt from an earlier
+round. Repeated candidates and exact repeated error lines compare consecutive
+decoded failed attempts for a source row. A malformed response leaves the
+last decoded candidate available and cannot increment the repeated-candidate
+count. Validation stages use the rejection kind when a parser supplies no
+finer diagnostic.

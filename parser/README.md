@@ -84,21 +84,36 @@ With the default settings the teacher makes up to three model calls per document
 
 The student makes one call, with no routing and no correction.
 
+Structural acceptance means the result passed extraction, catalog, and source
+grounding checks. The extraction can still miss source facts or misrepresent
+their meaning.
+
 The reference parser accepts an optional `meaning_checker` callable with the
 `check_meaning(result)` signature. When findings exist, the teacher gets one
 semantic correction attempt after structural acceptance, including during
 replay. The correction must pass structural validation and yield strictly fewer
 findings to replace the accepted result. This call has its own budget. The
-default is disabled. Task A supplies the checker and its mode selection.
+default is disabled. This branch exposes the Python integration hook.
+Task A owns the production checker and the `off`, `text`, `embedding`, and
+`nli` configuration modes. The hook currently has fake-checker coverage.
 
 Set `max_corrections` in a teacher model profile, or override it with
 `--max-corrections` on `parse`, `export-documents`, `build-dataset`, or the
-teacher extraction step of `e2e`. The default is `1`. Use `0` for initial
-extraction and validation only. For example:
+teacher extraction step of `e2e`. The explicit CLI value takes precedence over
+the selected profile, which takes precedence over the default of `1`.
+Use a nonnegative integer. An explicit `0` disables structural corrections
+and leaves teacher routing and extraction enabled.
+
+For example, put `max_corrections: 2` alongside the model settings in a
+profile and override it for one run:
 
 ```bash
-python -m parser.semantic parse "A bird can fly." --max-corrections 2
+python -m parser.semantic --profile ollama_catalog parse "A bird can fly." --max-corrections 0
 ```
+
+A correction receives the source, the latest decoded candidate, and that
+candidate's validation errors. For example,
+`assertions[0].arguments[0] (Event): expected Event, got Entity 'e1'`.
 
 The model writes only the extraction. Code adds document IDs, provenance, and
 character offsets, so the model never produces numbers it cannot see.
@@ -217,10 +232,21 @@ python -m parser.semantic export-documents \
 Each replay starts at correction using the saved document, routing decision,
 failed JSON and validation errors. The budget grants additional corrections
 per document. Rescued documents use the usual metadata and optional pair
-writers. Outstanding rejections go to `data/rescued.rejected.jsonl`. Use
-`--resume` with the same arguments to continue an interrupted replay.
-Checkpoints cover completed rows. An interrupted row restarts from its
-input rejection record.
+writers. Outstanding rejections go to `data/rescued.rejected.jsonl`, and
+the input rejection file remains available for further recovery or audit.
+A completed export with any outstanding rejections returns exit code `2`.
+
+After an interruption, reuse the same arguments and add `--resume`:
+
+```bash
+python -m parser.semantic export-documents \
+  --retry-rejected data/results.rejected.jsonl --max-corrections 2 \
+  --output data/rescued.jsonl --student-pairs-output data/rescued.pairs.jsonl --resume
+```
+
+Keep the source bytes, output paths, and effective settings fixed when you
+resume. Rows saved in the checkpoint are skipped. A row whose work never
+reached a checkpoint restarts from its input rejection record.
 
 In a rejection row, `attempts` counts extraction and correction responses,
 including malformed responses. Routing uses zero attempts. `failed_json` and
@@ -253,7 +279,9 @@ Every command has `--help` for its options.
 ## Testing
 
 The [correction benchmark](correction_benchmark.md) compares budgets from zero
-to three using a shared baseline extraction and incremental replay.
+to three using a shared baseline extraction and incremental replay. The
+[experimental report](correction_experiment.md) documents the controlled
+Kaggle comparison and the production feedback choice.
 
 ```bash
 python -m pytest tests/unit tests/integration -q

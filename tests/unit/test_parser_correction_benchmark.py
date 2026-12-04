@@ -103,3 +103,102 @@ def test_incremental_budgets_match_fresh_stopping_policy(tmp_path):
     assert state["attempts"] == 2
     assert report["malformed_probe"]["rescued_documents"] == 1
     assert report["malformed_probe"]["model_calls"] == 1
+
+
+def test_benchmark_reuses_baseline_and_records_repetition(tmp_path):
+    source = tmp_path / "input.txt"
+    source.write_text("Mira left.\n", encoding="utf-8")
+    calls = []
+
+    def generate(*, prompt, model):
+        calls.append(prompt)
+        return "{}"
+
+    def teacher():
+        return ReferenceSemanticParser(
+            backend=CallableBackend(generate),
+            config=SemanticParserConfig("fake", enable_routing=False),
+        )
+
+    baseline = tmp_path / "baseline"
+    original = benchmark(
+        teacher(), source, baseline, sample="representative", metadata={}
+    )
+    baseline_bytes = (baseline / "budget-0.rejected.jsonl").read_bytes()
+    assert len(calls) == 4
+    calls.clear()
+    output = tmp_path / "replayed"
+    report = benchmark(
+        teacher(),
+        source,
+        output,
+        sample="representative",
+        metadata={},
+        baseline_from=baseline,
+    )
+    assert len(calls) == 3 and all(
+        call.startswith("## VALIDATION CORRECTION") for call in calls
+    )
+    assert (output / "budget-0.rejected.jsonl").read_bytes() == baseline_bytes
+    assert (baseline / "budget-0.rejected.jsonl").read_bytes() == baseline_bytes
+    assert report["budgets"][0] == original["budgets"][0]
+    for index, entry in enumerate(report["budgets"][1:]):
+        diagnostics = entry["diagnostics"]
+        assert (
+            diagnostics["repeated_candidates"]
+            == diagnostics["repeated_error_messages"]
+            == 1
+        )
+        assert diagnostics["repeated_prompts"] == int(index > 0)
+        stages = original["budgets"][0]["diagnostics"]["failure_stages"]
+        assert stages in ({"validation": 1}, {"extraction_schema": 1})
+        assert diagnostics["failure_stages"] == stages
+        assert diagnostics["failed_candidates"][0]["candidate_attempt"] == index + 2
+
+
+def test_resume_preserves_completed_round_and_documents(tmp_path):
+    import pytest
+
+    from parser.semantic.semantic_parser import ModelGenerationError
+
+    source = tmp_path / "source.txt"
+    source.write_text("Mira left.\nSol arrived.\n")
+    calls = []
+    interrupted = False
+
+    def generate(*, prompt, model):
+        nonlocal interrupted
+        correction = prompt.startswith("## VALIDATION CORRECTION")
+        document = "Sol" if "Sol arrived." in prompt else "Mira"
+        calls.append((correction, document))
+        if correction and document == "Sol" and not interrupted:
+            interrupted = True
+            raise ConnectionError("temporary failure")
+        return "{}"
+
+    parser = ReferenceSemanticParser(
+        backend=CallableBackend(generate),
+        config=SemanticParserConfig("fake", enable_routing=False),
+    )
+    output = tmp_path / "run"
+    options = {
+        "sample": "representative",
+        "metadata": {},
+        "resume": True,
+        "max_budget": 1,
+    }
+    with pytest.raises(ModelGenerationError):
+        benchmark(parser, source, output, **options)
+    assert (output / "budget-0.round.json").is_file()
+    assert (output / "budget-1.accepted.jsonl.checkpoint.json").is_file()
+    result = benchmark(parser, source, output, **options)
+    assert calls == [
+        (False, "Mira"),
+        (False, "Sol"),
+        (True, "Mira"),
+        (True, "Sol"),
+        (True, "Sol"),
+    ]
+    assert result["baseline_generation_calls"] == 2
+    assert result["budgets"][1]["additional_model_calls"] == 3
+    assert result["budgets"][1]["validation_categories"] == {"empty_extraction": 2}
