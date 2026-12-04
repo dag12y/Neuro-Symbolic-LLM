@@ -167,6 +167,9 @@ def export_catalog_documents(
         "include_metta": include_metta,
         "asserted_only": asserted_only,
     }
+    # Older checkpoints used the fixed budget of one.
+    if parser._config.max_corrections != 1:
+        identity["max_corrections"] = parser._config.max_corrections
     state: dict[str, Any] = {
         "identity": identity,
         "line_number": 0,

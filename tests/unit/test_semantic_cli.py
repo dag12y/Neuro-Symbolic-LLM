@@ -5,6 +5,7 @@ import sys
 from types import ModuleType
 
 import pytest
+import yaml
 
 from parser.ontology.catalog import load_ontology_catalog
 from parser.semantic import cli, model_config
@@ -58,6 +59,56 @@ def test_parse_metta_is_a_derived_view(backend, capsys):
 
     assert capsys.readouterr().out.strip() == "(Event e1)"
     assert len(backend) == 2
+
+
+@pytest.mark.parametrize(
+    "settings,flags,corrections",
+    [
+        ({}, [], 1),
+        ({"max_corrections": 0}, [], 0),
+        ({"max_corrections": 2}, [], 2),
+        ({"max_corrections": 2}, ["--max-corrections", "0"], 0),
+    ],
+)
+def test_cli_profile_budget_precedence(
+    tmp_path, monkeypatch, settings, flags, corrections
+):
+    config = tmp_path / "models.yaml"
+    config.write_text(
+        yaml.safe_dump(
+            {
+                "active": "other",
+                "profiles": {
+                    "chosen": {"model": "fake", "provider": "ollama", **settings}
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    calls = []
+
+    def generate(*, prompt, model):
+        calls.append(prompt)
+        return '{"run_discourse": false}' if len(calls) == 1 else "{}"
+
+    monkeypatch.setattr(
+        model_config, "create_backend", lambda profile: CallableBackend(generate)
+    )
+    assert (
+        cli.main(
+            [
+                "--config",
+                str(config),
+                "--profile",
+                "chosen",
+                "parse",
+                "Mira left.",
+                *flags,
+            ]
+        )
+        == 1
+    )
+    assert len(calls) == 2 + corrections
 
 
 @pytest.mark.parametrize("command", ["build-dataset", "export-documents"])

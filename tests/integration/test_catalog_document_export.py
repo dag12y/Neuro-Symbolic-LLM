@@ -178,7 +178,10 @@ def test_rejects_colliding_paths_and_existing_outputs(tmp_path: Path) -> None:
     assert output_path.read_text(encoding="utf-8") == "existing\n"
 
 
-def test_backend_failure_stops_export_without_partial_output(tmp_path: Path) -> None:
+@pytest.mark.parametrize("during_correction", [False, True])
+def test_backend_failure_stops_export_without_partial_output(
+    tmp_path: Path, during_correction: bool
+) -> None:
     input_path = tmp_path / "source.jsonl"
     output_path = tmp_path / "parsed.jsonl"
     rejected_path = tmp_path / "rejected.jsonl"
@@ -192,6 +195,8 @@ def test_backend_failure_stops_export_without_partial_output(tmp_path: Path) -> 
 
     def generate(*, prompt: str, model: str) -> str:
         if "Sol arrived." in prompt:
+            if during_correction and "Previous JSON:" not in prompt:
+                return "{}"
             raise ConnectionError("model server unavailable")
         return _answer(prompt=prompt, model=model)
 
@@ -251,10 +256,11 @@ def test_cli_exports_results_with_the_selected_profile(
     source = tmp_path / "source.jsonl"
     source.write_text(_source_line("doc-1", "Mira left.") + "\n", encoding="utf-8")
     selected = []
+    responses = iter(["{}", "{}", json.dumps(target("Mira left."))])
 
     def backend(profile):
         selected.append(profile.name)
-        return CallableBackend(_answer)
+        return CallableBackend(lambda **_: next(responses))
 
     monkeypatch.setattr(model_config, "create_backend", backend)
     status = cli.main(
@@ -262,6 +268,8 @@ def test_cli_exports_results_with_the_selected_profile(
             "--profile",
             "ollama_catalog",
             "export-documents",
+            "--max-corrections",
+            "2",
             "--input",
             str(source),
             "--output",
@@ -435,7 +443,7 @@ def test_resume_preserves_work_and_does_not_repeat_completed_calls(tmp_path):
     assert len(options["output_path"].read_text(encoding="utf-8").splitlines()) == 2
 
 
-@pytest.mark.parametrize("changed", ["source", "artifact"])
+@pytest.mark.parametrize("changed", ["source", "artifact", "budget"])
 def test_resume_rejects_changed_inputs_before_generation(tmp_path, changed):
     calls = []
 
@@ -455,6 +463,8 @@ def test_resume_rejects_changed_inputs_before_generation(tmp_path, changed):
         export_catalog_documents(parser, **options)
     if changed == "source":
         source.write_text("Changed.\n", encoding="utf-8")
+    elif changed == "budget":
+        parser._config = replace(parser._config, max_corrections=0)
     else:
         partial = tmp_path / "results.jsonl.partial"
         partial.write_text("corrupt", encoding="utf-8")

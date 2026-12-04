@@ -14,6 +14,7 @@ hybrid-miner's SemanticDocument.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -243,6 +244,13 @@ class SemanticRule(SemanticSchemaModel):
 
     evidence: list[SourceQuote] = Field(min_length=1)
 
+    def located_literals(self) -> Iterator[tuple[str, SemanticAssertion]]:
+        """Yield each literal with its field path within this rule."""
+        for index, part in enumerate(self.antecedents):
+            yield f"antecedents[{index}]", part
+        for index, part in enumerate(self.consequents):
+            yield f"consequents[{index}]", part
+
     @model_validator(mode="after")
     def validate_rule(self) -> SemanticRule:
         """Validate scope, variables, and hypothetical literals."""
@@ -257,10 +265,10 @@ class SemanticRule(SemanticSchemaModel):
         if len(variable_ids) != len(set(variable_ids)):
             raise ValueError("Rule variable IDs must be unique")
 
-        for literal in self.antecedents + self.consequents:
+        for path, literal in self.located_literals():
             if literal.factuality != "hypothetical":
                 raise ValueError(
-                    "Every assertion in a rule must have hypothetical factuality"
+                    f"{path}.factuality ({literal.predicate}) must have hypothetical factuality, got {literal.factuality!r}"
                 )
 
         return self
@@ -298,13 +306,13 @@ class SemanticExtraction(SemanticSchemaModel):
                             f"references unknown entity "
                             f"{argument.entity_id!r}"
                         )
-        for assertion in self.assertions:
-            _require_known_arguments(assertion, known)
+        for index, assertion in enumerate(self.assertions):
+            _require_known_arguments(assertion, known, f"assertions[{index}]")
 
-        for rule in self.rules:
+        for index, rule in enumerate(self.rules):
             allowed = known | {variable.id for variable in rule.variables}
-            for literal in rule.antecedents + rule.consequents:
-                _require_known_arguments(literal, allowed)
+            for path, literal in rule.located_literals():
+                _require_known_arguments(literal, allowed, f"rules[{index}].{path}")
 
         return self
 
@@ -348,14 +356,16 @@ class ParserRoute(SemanticSchemaModel):
     run_discourse: bool
 
 
-def _require_known_arguments(assertion: SemanticAssertion, allowed: set[str]) -> None:
+def _require_known_arguments(
+    assertion: SemanticAssertion, allowed: set[str], path: str
+) -> None:
     """Reject arguments that do not point to a declared entity or variable."""
 
-    for argument in assertion.arguments:
+    for index, argument in enumerate(assertion.arguments):
         if argument.entity_id not in allowed:
             raise ValueError(
-                f"{assertion.predicate} argument refers to an unknown entity "
-                f"or rule variable {argument.entity_id!r}"
+                f"{path}.arguments[{index}].entity_id ({assertion.predicate}): "
+                f"unknown entity or rule variable {argument.entity_id!r}; use a declared ID"
             )
 
 

@@ -108,6 +108,7 @@ profiles:
   ollama_qwen3_8_27b:
     provider: ollama
     model: qwen3.8:27b
+    max_corrections: 1
     host_env: OLLAMA_HOST
     max_output_tokens: 16000
     num_ctx: 32768

@@ -63,22 +63,35 @@ flowchart LR
     source["Source text"] --> router["Route<br/>(teacher only)"] --> extract["Extract"]
     extract --> normalize["Normalize names<br/>and quotes"] --> validate["Validate against<br/>contract and catalog"]
     validate --> accepted[("Accepted")]
-    validate -. invalid .-> correction["Correct once<br/>(teacher only)"]
-    correction -. "still invalid" .-> rejected[("Rejected")]
+    validate -. "invalid, budget available" .-> correction["Correct latest JSON<br/>(teacher only)"]
+    correction --> normalize
+    validate -. "budget exhausted" .-> rejected[("Rejected")]
     accepted --> metta["MeTTa view"]
     accepted --> pairs[("Student pairs")]
     accepted --> miner[("hybrid-miner")]
 ```
 
-The teacher makes up to three model calls per document:
+With the default settings the teacher makes up to three model calls per document:
 
 1. **Route.** Decide whether the text needs discourse-aware extraction
    ("but", "because", "although").
 2. **Extract.** Send the general prompt, alone or with the discourse extension.
-3. **Correct.** On a validation error, send the errors and the previous answer
-   once. A second failure rejects the document.
+3. **Correct.** If an extraction object fails validation, send its JSON and
+   field-specific errors back for correction. Validate each replacement and stop
+   at the first valid extraction. The router runs only once. An empty, malformed,
+   or non-object response ends the attempt immediately, including during
+   correction, because it provides no extraction object for the next attempt.
 
 The student makes one call, with no routing and no correction.
+
+Set `max_corrections` in a teacher model profile, or override it with
+`--max-corrections` on `parse`, `export-documents`, `build-dataset`, or the
+teacher extraction step of `e2e`. The default is `1`. Use `0` for initial
+extraction and validation only. For example:
+
+```bash
+python -m parser.semantic parse "A bird can fly." --max-corrections 2
+```
 
 The model writes only the extraction. Code adds document IDs, provenance, and
 character offsets, so the model never produces numbers it cannot see.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from itertools import repeat
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -26,12 +27,14 @@ from tests.semantic_fixtures import target, write_checkpoint_metadata
 
 
 class FakeBackend:
-    """Return fixed model output and record generation requests."""
+    """Return fixed or scripted model output and record generation requests."""
 
     provider_name = "fake"
 
-    def __init__(self, output: str, *, error: Exception | None = None) -> None:
-        self.output = output
+    def __init__(
+        self, output: str | list[str], *, error: Exception | None = None
+    ) -> None:
+        self.outputs = repeat(output) if isinstance(output, str) else iter(output)
         self.error = error
         self.calls: list[tuple[str, str]] = []
 
@@ -39,18 +42,24 @@ class FakeBackend:
         self.calls.append((prompt, model))
         if self.error is not None:
             raise self.error
-        return self.output
+        return next(self.outputs)
 
 
 def _teacher(
-    output: str, *, catalog=None, error: Exception | None = None
+    output: str | list[str],
+    *,
+    catalog=None,
+    error: Exception | None = None,
+    enable_routing=False,
+    **config,
 ) -> tuple[ReferenceSemanticParser, FakeBackend]:
     backend = FakeBackend(output, error=error)
     parser = ReferenceSemanticParser(
         backend=backend,
         config=SemanticParserConfig(
             model_name="teacher-model",
-            enable_routing=False,
+            enable_routing=enable_routing,
+            **config,
         ),
         catalog=catalog,
     )
@@ -160,6 +169,86 @@ def test_prompt_contains_source_context_and_selected_catalog() -> None:
     assert "Source text:\nMira left." in prompt.text
     assert prompt.version.startswith("general-v1+sha256.")
     assert prompt.version == parser.prompt_version
+
+
+@pytest.mark.parametrize("value", [-1, True, 1.5, "2", None])
+def test_invalid_correction_budget(value):
+    with pytest.raises(ValueError, match="max_corrections"):
+        SemanticParserConfig(model_name="teacher", max_corrections=value)
+
+
+@pytest.mark.parametrize(
+    "config,calls", [({"max_corrections": 0}, 1), ({}, 2), ({"max_corrections": 2}, 3)]
+)
+def test_exhausted_budget(config, calls):
+    parser, backend = _teacher("{}", **config)
+    with pytest.raises(SemanticParseError, match="at least one assertion or rule"):
+        parser.parse("Mira left.")
+    assert len(backend.calls) == calls
+
+
+def test_corrections_follow_latest_candidate_and_route_only_once():
+    source = "Mira left."
+    first = target(source)
+    first["assertions"][0]["confidence"] = 9
+    second = target(source)
+    second["entities"][0]["entity_type"] = "Entity"
+    parser, backend = _teacher(
+        [
+            json.dumps(item)
+            for item in ({"run_discourse": True}, first, second, target(source))
+        ],
+        enable_routing=True,
+        max_corrections=2,
+    )
+    result = parser.parse(source, context="Earlier.")
+    assert result.extraction.entities[0].entity_type == "Event"
+    assert "discourse" in result.provenance.prompt_version
+    assert len(backend.calls) == 4
+    prompts = [prompt for prompt, _ in backend.calls]
+    assert sum("routing component" in prompt.lower() for prompt in prompts) == 1
+    for prompt, candidate in zip(prompts[2:], (first, second), strict=True):
+        assert prompt.count("Source text:\n" + source) == 1
+        assert prompt.count("Earlier.") == 1
+        assert json.loads(prompt.split("Previous JSON:\n")[1]) == candidate
+    first_feedback, second_feedback = (
+        prompt.split("Validation errors:\n")[1].split("\n\nPrevious JSON:")[0]
+        for prompt in prompts[2:]
+    )
+    assert (
+        first_feedback
+        == "assertions[0].confidence (Event): Input should be less than or equal to 1, got 9"
+    )
+    assert (
+        second_feedback
+        == "assertions[0].arguments[0] (Event): expected Event, got Entity 'e1'"
+    )
+
+
+def test_first_valid_correction_stops_loop():
+    parser, backend = _teacher(
+        ["{}", json.dumps(target("Mira left."))], max_corrections=2
+    )
+    assert parser.parse("Mira left.").extraction.assertions[0].predicate == "Event"
+    assert len(backend.calls) == 2
+
+
+@pytest.mark.parametrize(
+    "response,reason",
+    [
+        ("", "empty correction"),
+        ("{broken", "invalid correction JSON"),
+        ("[]", "must be a JSON object"),
+    ],
+)
+def test_undecodable_correction_stops_without_reusing_previous_candidate(
+    response, reason
+):
+    parser, backend = _teacher(["{}", response], max_corrections=2)
+    with pytest.raises(SemanticParseError, match=reason) as caught:
+        parser.parse("Mira left.")
+    assert "at least one assertion" not in str(caught.value)
+    assert len(backend.calls) == 2
 
 
 def test_parse_returns_versioned_result_and_uses_one_backend_call() -> None:
@@ -273,6 +362,14 @@ def test_rejects_invalid_or_empty_extraction_output(output: str) -> None:
         _teacher(output)[0].parse("Mira left.")
 
 
+@pytest.mark.parametrize("output", ["", "{broken", "[]"])
+def test_initial_decode_failure_never_enters_correction_loop(output):
+    parser, backend = _teacher(output, max_corrections=2)
+    with pytest.raises(SemanticParseError):
+        parser.parse("Mira left.")
+    assert len(backend.calls) == 1
+
+
 def test_wraps_backend_failures_and_rejects_empty_source() -> None:
     parser, backend = _teacher("", error=RuntimeError("private provider detail"))
     with pytest.raises(ModelGenerationError, match="backend raised RuntimeError"):
@@ -335,6 +432,15 @@ def test_distilled_parser_uses_shared_prompt_and_returns_current_result(
     )
     assert model.generate.call_args.kwargs["max_new_tokens"] == 42
     assert model.generate.call_args.kwargs["num_beams"] == 2
+    model.generate.assert_called_once()
+
+
+def test_student_validation_failure_still_generates_once(distilled_student):
+    parser, tokenizer, model = distilled_student
+    tokenizer.decode.return_value = "{}"
+    with pytest.raises(SemanticParseError, match="at least one assertion"):
+        parser.parse("Mira left.")
+    model.generate.assert_called_once()
 
 
 def test_distilled_parser_rejects_old_checkpoint_before_loading_weights(

@@ -50,6 +50,7 @@ def run_export(arguments: argparse.Namespace) -> int:
             catalog=catalog,
             model_revision=arguments.model_revision,
             require_structured_output=arguments.require_structured_output,
+            max_corrections=getattr(arguments, "max_corrections", None),
         )
         result = export_catalog_documents(
             parser,
