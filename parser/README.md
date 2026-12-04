@@ -252,6 +252,9 @@ Every command has `--help` for its options.
 
 ## Testing
 
+The [correction benchmark](correction_benchmark.md) compares budgets from zero
+to three using a shared baseline extraction and incremental replay.
+
 ```bash
 python -m pytest tests/unit tests/integration -q
 ```
