@@ -222,7 +222,13 @@ def _process_record(
         row.pop("replay_reason", None)
         row.update(error=str(error), kind=error.kind, attempts=error.attempts)
         if error.correction is not None:
-            row.update(error.correction.model_dump(mode="json"))
+            correction = error.correction.model_dump(mode="json")
+            if saved is not None and error.correction.candidate_attempt != (
+                saved.candidate_attempt
+            ):
+                # Optional diagnostics from a different parser refer to the old JSON.
+                row.pop("validation_stage", None)
+            row.update(correction)
         else:
             row.update(
                 document=document.model_dump(mode="json"), annotations=error.annotations

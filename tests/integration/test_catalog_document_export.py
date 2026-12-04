@@ -543,7 +543,6 @@ def test_cli_replay_uses_latest_failure_and_normal_output_writers(
     original = _export_paths(tmp_path, "initial")
     export_catalog_documents(teacher, input_path=source, **original)
     rejects = original["rejected_path"]
-    before = rejects.read_bytes()
     row1, row2 = _rows(rejects)
     assert (row1["line_number"], row1["raw_line"], row1["kind"]) == (
         1,
@@ -559,6 +558,10 @@ def test_cli_replay_uses_latest_failure_and_normal_output_writers(
     assert row1["annotations"] == annotations
     assert row1["run_discourse"] and "discourse" in row1["prompt_version"]
     assert row2["attempts"] == 2
+    # An experiment may supply optional diagnostics for the old candidate.
+    row2["validation_stage"] = "previous_stage"
+    rejects.write_text(json.dumps(row1) + "\n" + json.dumps(row2) + "\n")
+    before = rejects.read_bytes()
 
     calls = []
 
@@ -605,6 +608,7 @@ def test_cli_replay_uses_latest_failure_and_normal_output_writers(
     (still_failed,) = _rows(tmp_path / "rescued.rejected.jsonl")
     assert still_failed["attempts"] == still_failed["candidate_attempt"] == 3
     assert still_failed["failed_json"] == {"entities": []}
+    assert still_failed.get("validation_stage") != "previous_stage"
     for field in (
         "line_number",
         "raw_line",
