@@ -123,6 +123,7 @@ repair is recorded in `provenance.repairs`, so its rate can be measured.
 | `pronoun_kind` | Cleared a pronoun used as an entity kind |
 | `pronoun_in_rule` | Bound an unresolved pronoun in a universal rule to its only variable |
 | `unresolved_pronoun` | Recorded a pronoun the model left unresolved |
+| `content_dropped` | An accepted correction has fewer top-level assertions or entities than the first model output. The detail records both counts before deterministic repairs. |
 | `rule_duplicate` | Removed a standalone copy of a rule part |
 | `quote_case` | Restored the source spelling of a quote that differed only by letter case |
 

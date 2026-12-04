@@ -529,3 +529,44 @@ def test_quote_with_other_words_is_still_rejected() -> None:
 
     with pytest.raises(SemanticParseError, match="not in the source text"):
         parser.parse(source)
+
+
+@pytest.mark.parametrize(
+    "assertions,entities,expected",
+    [
+        (2, 2, "assertions 2 -> 1, entities 2 -> 2"),
+        (1, 3, "assertions 1 -> 1, entities 3 -> 2"),
+        (2, 3, "assertions 2 -> 1, entities 3 -> 2"),
+        (1, 2, None),
+        (0, 1, None),
+        (None, 3, "assertions unknown -> 1, entities 3 -> 2"),
+        (None, 2, None),
+        (2, None, "assertions 2 -> 1, entities unknown -> 2"),
+    ],
+)
+def test_accepted_correction_counts_raw_content(assertions, entities, expected):
+    source = "Mira owns a car."
+    original = {
+        "assertions": [{}] * assertions if assertions is not None else "unknown",
+        "entities": [{}] * entities if entities is not None else "unknown",
+    }
+    parser, backend = _teacher(
+        [json.dumps(original), "{}", json.dumps(_has_payload(source))],
+        max_corrections=2,
+    )
+    repairs = parser.parse(source).provenance.repairs
+    assert len(backend.calls) == 3
+    assert repairs[0].kind == "predicate_contract"
+    assert [repair.model_dump() for repair in repairs[1:]] == (
+        [{"kind": "content_dropped", "detail": expected}] if expected else []
+    )
+
+
+def test_accepted_correction_deduplication_does_not_count_as_model_loss():
+    source = "If Mira is red, Mira is nice."
+    corrected = _specific_rule_payload(source, duplicate_antecedent=True)
+    invalid = {**corrected, "unexpected_field": True}
+    parser, _ = _teacher([json.dumps(invalid), json.dumps(corrected)])
+    result = parser.parse(source)
+    assert result.extraction.assertions == []
+    assert [repair.kind for repair in result.provenance.repairs] == ["rule_duplicate"]

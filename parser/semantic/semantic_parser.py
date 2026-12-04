@@ -55,6 +55,36 @@ from parser.semantic.schema import (
 )
 
 
+def _output_count(payload: dict[str, Any], field: str) -> int | None:
+    values = payload.get(field, [])
+    return len(values) if isinstance(values, list) else None
+
+
+def _content_dropped(
+    payload: dict[str, Any],
+    original_assertions: int | None,
+    original_entities: int | None,
+) -> SemanticRepair | None:
+    """Compare top-level model output before deterministic repairs."""
+    assertions = _output_count(payload, "assertions")
+    entities = _output_count(payload, "entities")
+    if (
+        assertions is not None
+        and original_assertions is not None
+        and assertions < original_assertions
+    ) or (
+        entities is not None
+        and original_entities is not None
+        and entities < original_entities
+    ):
+        return SemanticRepair(
+            kind="content_dropped",
+            detail=f"assertions {original_assertions if original_assertions is not None else 'unknown'} -> {assertions}, "
+            f"entities {original_entities if original_entities is not None else 'unknown'} -> {entities}",
+        )
+    return None
+
+
 class CorrectionState(BaseModel):
     """Last decoded teacher candidate, its own errors, and its replay context."""
 
@@ -1073,6 +1103,9 @@ class ReferenceSemanticParser(_BaseSemanticParser):
                     kind="malformed_correction",
                     correction=state.model_copy(update={"attempts": attempts}),
                 ) from error
+            loss = _content_dropped(
+                payload, state.original_assertion_count, state.original_entity_count
+            )
             outcome = self._check_candidate(
                 state.document,
                 payload,
@@ -1080,6 +1113,8 @@ class ReferenceSemanticParser(_BaseSemanticParser):
                 aliases=aliases,
             )
             if isinstance(outcome, SemanticParseResult):
+                if loss is not None:
+                    outcome.provenance.repairs.append(loss)
                 return outcome
             state = state.model_copy(
                 update={
@@ -1130,15 +1165,13 @@ class ReferenceSemanticParser(_BaseSemanticParser):
 
         prompt_versions.append(extraction_version)
         prompt_version = "|".join(prompt_versions)
+        original_assertions = _output_count(payload, "assertions")
+        original_entities = _output_count(payload, "entities")
         outcome = self._check_candidate(
             document, payload, prompt_version=prompt_version, aliases=aliases
         )
         if isinstance(outcome, SemanticParseResult):
             return outcome
-
-        def original_count(field: str) -> int | None:
-            values = payload.get(field, [])
-            return len(values) if isinstance(values, list) else None
 
         return self.retry_rejected(
             CorrectionState(
@@ -1148,8 +1181,8 @@ class ReferenceSemanticParser(_BaseSemanticParser):
                 errors=outcome,
                 attempts=1,
                 candidate_attempt=1,
-                original_assertion_count=original_count("assertions"),
-                original_entity_count=original_count("entities"),
+                original_assertion_count=original_assertions,
+                original_entity_count=original_entities,
                 run_discourse=run_discourse,
                 prompt_version=prompt_version,
                 ontology_versions=list(self._catalog.versions),

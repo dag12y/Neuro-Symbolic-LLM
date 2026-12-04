@@ -400,6 +400,7 @@ class SemanticRepair(SemanticSchemaModel):
         "pronoun_kind",
         "pronoun_in_rule",
         "unresolved_pronoun",
+        "content_dropped",
         "rule_duplicate",
         "quote_case",
     ]

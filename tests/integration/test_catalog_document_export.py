@@ -533,6 +533,7 @@ def test_cli_replay_uses_latest_failure_and_normal_output_writers(
     manifest = json.dumps({"text": text, **annotations})
     source.write_text(manifest + "\n" + _source_line("doc-2", "Sol arrived.") + "\n")
     first = target(text)
+    first["assertions"] *= 2
     first["entities"][0]["entity_type"] = "Entity"
     replies = iter(
         [{"run_discourse": True}, first, {}, {"run_discourse": False}, first, {}]
@@ -554,7 +555,7 @@ def test_cli_replay_uses_latest_failure_and_normal_output_writers(
     assert row1["errors"] == [
         "extraction: Extraction must contain at least one assertion or rule"
     ]
-    assert row1["original_assertion_count"] == row1["original_entity_count"] == 1
+    assert (row1["original_assertion_count"], row1["original_entity_count"]) == (2, 1)
     assert row1["annotations"] == annotations
     assert row1["run_discourse"] and "discourse" in row1["prompt_version"]
     assert row2["attempts"] == 2
@@ -591,6 +592,9 @@ def test_cli_replay_uses_latest_failure_and_normal_output_writers(
     assert len(calls) == 2
     assert rejects.read_bytes() == before
     (accepted,) = _rows(tmp_path / "rescued.jsonl")
+    assert accepted["provenance"]["repairs"] == [
+        {"kind": "content_dropped", "detail": "assertions 2 -> 1, entities 1 -> 1"}
+    ]
     assert accepted["document"] == row1["document"]
     assert accepted["provenance"]["prompt_version"] == row1["prompt_version"]
     for sidecar in (pairs, tmp_path / "rescued.metadata.jsonl"):
