@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from itertools import repeat
 from typing import Any
 from unittest.mock import MagicMock
@@ -51,6 +52,7 @@ def _teacher(
     catalog=None,
     error: Exception | None = None,
     enable_routing=False,
+    meaning_checker=None,
     **config,
 ) -> tuple[ReferenceSemanticParser, FakeBackend]:
     backend = FakeBackend(output, error=error)
@@ -62,6 +64,7 @@ def _teacher(
             **config,
         ),
         catalog=catalog,
+        meaning_checker=meaning_checker,
     )
     return parser, backend
 
@@ -570,3 +573,109 @@ def test_accepted_correction_deduplication_does_not_count_as_model_loss():
     result = parser.parse(source)
     assert result.extraction.assertions == []
     assert [repair.kind for repair in result.provenance.repairs] == ["rule_duplicate"]
+
+
+@dataclass(frozen=True)
+class FakeFinding:
+    assertion_index: int | None
+    category: str
+    message: str
+    score: float | None = None
+
+
+@pytest.mark.parametrize("after,choose", [(0, True), (1, True), (2, False), (3, False)])
+def test_semantic_selection_uses_strict_finding_count(after, choose):
+    source = "Mira left."
+    first = target(source)
+    first["assertions"] *= 2
+    original = [
+        FakeFinding(1, "grounding", "Check the quoted evidence.", 0.98765),
+        FakeFinding(None, "coverage", "Review the source."),
+    ]
+    checker = MagicMock(side_effect=[original, [original[0]] * after])
+    parser, backend = _teacher(
+        [json.dumps(first), json.dumps(target(source))],
+        max_corrections=0,
+        meaning_checker=checker,
+    )
+    result = parser.parse(source, context="Prior context")
+    assert result is checker.call_args_list[int(choose)].args[0]
+    assert checker.call_count == len(backend.calls) == 2
+    assert [r.kind for r in result.provenance.repairs] == (
+        ["content_dropped"] if choose else []
+    )
+    prompt = backend.calls[1][0]
+    assert "assertions[1] (grounding): Check the quoted evidence." in prompt
+    assert "document (coverage): Review the source." in prompt
+    assert "Prior context" in prompt and source in prompt and "0.98765" not in prompt
+    assert json.loads(prompt.split("Previous JSON:\n")[1]) == checker.call_args_list[
+        0
+    ].args[0].extraction.model_dump(mode="json")
+
+
+@pytest.mark.parametrize("replacement", ["{bad", "{}", "[]"])
+def test_invalid_semantic_candidate_keeps_accepted_result(replacement):
+    source = "Mira left."
+    checker = MagicMock(
+        return_value=[FakeFinding(None, "coverage", "Review the source.")]
+    )
+    parser, backend = _teacher(
+        [json.dumps(target(source)), replacement], meaning_checker=checker
+    )
+    assert parser.parse(source) is checker.call_args.args[0]
+    assert checker.call_count == 1 and len(backend.calls) == 2
+
+
+def test_semantic_checker_without_findings_uses_no_generation():
+    checker = MagicMock(return_value=[])
+    parser, backend = _teacher(
+        json.dumps(target("Mira left.")), meaning_checker=checker
+    )
+    assert parser.parse("Mira left.") is checker.call_args.args[0]
+    assert checker.call_count == len(backend.calls) == 1
+
+
+def test_disabled_semantic_checker_is_never_called():
+    checker = MagicMock()
+    parser, backend = _teacher(
+        json.dumps(target("Mira left.")), meaning_checker=checker
+    )
+    parser.meaning_checker = None
+    assert parser.parse("Mira left.").provenance.repairs == []
+    checker.assert_not_called()
+    assert len(backend.calls) == 1
+
+
+def test_replayed_semantic_winner_restores_original_count():
+    source = "Mira left."
+    full = target(source)
+    full["assertions"] *= 2
+    parser, _ = _teacher(json.dumps({**full, "extra": True}), max_corrections=0)
+    with pytest.raises(SemanticParseError) as caught:
+        parser.parse(source)
+    saved = caught.value.correction
+    assert saved is not None
+    checker = MagicMock(
+        side_effect=[[FakeFinding(None, "coverage", "Restore omitted content.")], []]
+    )
+    parser, backend = _teacher(
+        [json.dumps(target(source)), json.dumps(full)], meaning_checker=checker
+    )
+    result = parser.retry_rejected(saved)
+    structural = checker.call_args_list[0].args[0]
+    assert [r.kind for r in structural.provenance.repairs] == ["content_dropped"]
+    assert result.provenance.repairs == [] and len(result.extraction.assertions) == 2
+    assert len(backend.calls) == 2
+
+
+def test_semantic_infrastructure_failure_propagates():
+    checker = MagicMock(side_effect=ValueError("checker unavailable"))
+    parser, _ = _teacher(json.dumps(target("Mira left.")), meaning_checker=checker)
+    with pytest.raises(RuntimeError, match="Semantic checker failed"):
+        parser.parse("Mira left.")
+    checker.side_effect = None
+    checker.return_value = [FakeFinding(None, "coverage", "Review.")]
+    parser, _ = _teacher([json.dumps(target("Mira left."))], meaning_checker=checker)
+    # The scripted backend exhausts its responses during semantic generation.
+    with pytest.raises(ModelGenerationError):
+        parser.parse("Mira left.")

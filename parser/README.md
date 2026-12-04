@@ -84,6 +84,13 @@ With the default settings the teacher makes up to three model calls per document
 
 The student makes one call, with no routing and no correction.
 
+The reference parser accepts an optional `meaning_checker` callable with the
+`check_meaning(result)` signature. When findings exist, the teacher gets one
+semantic correction attempt after structural acceptance, including during
+replay. The correction must pass structural validation and yield strictly fewer
+findings to replace the accepted result. This call has its own budget. The
+default is disabled. Task A supplies the checker and its mode selection.
+
 Set `max_corrections` in a teacher model profile, or override it with
 `--max-corrections` on `parse`, `export-documents`, `build-dataset`, or the
 teacher extraction step of `e2e`. The default is `1`. Use `0` for initial
