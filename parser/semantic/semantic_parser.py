@@ -16,10 +16,10 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from reprlib import repr as short_repr
-from typing import Any, Final
+from typing import Annotated, Any, Final
 
 import torch
-from pydantic import ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from parser.grammar.atomese import LinkAtom
@@ -55,8 +55,44 @@ from parser.semantic.schema import (
 )
 
 
+class CorrectionState(BaseModel):
+    """Last decoded teacher candidate, its own errors, and its replay context."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+    document: SourceDocument
+    annotations: dict[str, Annotated[str, Field(pattern=r"\S")]]
+    failed_json: dict[str, Any]
+    errors: list[Annotated[str, Field(pattern=r"\S")]] = Field(min_length=1)
+    attempts: int = Field(ge=1)
+    candidate_attempt: int = Field(ge=1)
+    original_assertion_count: int | None = Field(ge=0)
+    original_entity_count: int | None = Field(ge=0)
+    run_discourse: bool
+    prompt_version: str = Field(min_length=1)
+    ontology_versions: list[str] = Field(min_length=1)
+
+
 class SemanticParseError(ValueError):
-    """Raised when model output cannot be converted into valid semantics."""
+    """A readable parser error, optionally carrying teacher recovery state."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        kind: str = "parse_error",
+        attempts: int = 0,
+        document: SourceDocument | None = None,
+        annotations: dict[str, str] | None = None,
+        correction: CorrectionState | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.kind = kind
+        self.attempts = correction.attempts if correction is not None else attempts
+        self.document = correction.document if correction is not None else document
+        self.annotations = (
+            correction.annotations if correction is not None else (annotations or {})
+        )
+        self.correction = correction
 
 
 class ModelGenerationError(RuntimeError):
@@ -946,71 +982,8 @@ class _BaseSemanticParser:
         *,
         aliases: Mapping[str, str] | None = None,
     ) -> SemanticParseResult:
-        """Route and extract once, then correct invalid teacher candidates up to budget."""
-
-        catalog = self._catalog
-
-        try:
-            prompt_versions: list[str] = []
-            run_discourse = False
-
-            # Call 1: route the document when routing is enabled.
-            if self._config.enable_routing:
-                route, router_version = self.route_document(document)
-                run_discourse = route.run_discourse
-                prompt_versions.append(router_version)
-
-            # Call 2: extract general semantics, optionally with discourse.
-            payload, extraction_version = self.generate_extraction_payload(
-                document,
-                catalog=catalog,
-                run_discourse=run_discourse,
-            )
-            prompt_versions.append(extraction_version)
-
-            prompt_version = "|".join(prompt_versions)
-            corrections = 0
-            while True:
-                try:
-                    return self._validate_candidate(
-                        document,
-                        payload,
-                        aliases=aliases,
-                        prompt_version=prompt_version,
-                    )
-                except (
-                    SemanticNormalizationError,
-                    SemanticParseError,
-                    ValidationError,
-                ) as error:
-                    errors = _validation_feedback(error, payload)
-                    if (
-                        self.parser_role != "reference"
-                        or corrections == self._config.max_corrections
-                    ):
-                        feedback = "\n".join(errors)
-                        raise SemanticParseError(
-                            f"Extraction failed (corrections attempted: {corrections}). {feedback}"
-                        ) from error
-
-                # A decode or provider failure here has no new candidate to validate.
-                payload = self.repair_extraction_payload(
-                    document,
-                    payload,
-                    errors,
-                    catalog=catalog,
-                    run_discourse=run_discourse,
-                )
-                corrections += 1
-
-        except (
-            SemanticNormalizationError,
-            SemanticParseError,
-            ValidationError,
-        ) as error:
-            raise SemanticParseError(
-                f"Document {document.document_id!r}: {error}"
-            ) from error
+        """Run the document pipeline for this parser role."""
+        raise NotImplementedError
 
     def parse(self, sentence: str, context: str = "") -> SemanticParseResult:
         """Parse one sentence, using optional reference-only background."""
@@ -1054,6 +1027,134 @@ class ReferenceSemanticParser(_BaseSemanticParser):
             catalog=catalog,
             model_revision=model_revision,
             require_structured_output=require_structured_output,
+        )
+
+    def _check_candidate(
+        self,
+        document: SourceDocument,
+        payload: dict[str, Any],
+        *,
+        prompt_version: str,
+        aliases: Mapping[str, str] | None,
+    ) -> SemanticParseResult | list[str]:
+        try:
+            return self._validate_candidate(
+                document, payload, aliases=aliases, prompt_version=prompt_version
+            )
+        except (
+            SemanticNormalizationError,
+            SemanticParseError,
+            ValidationError,
+        ) as error:
+            return _validation_feedback(error, payload)
+
+    def retry_rejected(
+        self,
+        state: CorrectionState,
+        *,
+        aliases: Mapping[str, str] | None = None,
+    ) -> SemanticParseResult:
+        """Spend a fresh correction budget starting from the last decoded candidate."""
+        prefix = f"Document {state.document.document_id!r}: "
+        for _ in range(self._config.max_corrections):
+            attempts = state.attempts + 1
+            try:
+                payload = self.repair_extraction_payload(
+                    state.document,
+                    state.failed_json,
+                    state.errors,
+                    catalog=self._catalog,
+                    run_discourse=state.run_discourse,
+                )
+            except SemanticParseError as error:
+                # There was a response, but no new JSON object or validation errors.
+                raise SemanticParseError(
+                    prefix + str(error),
+                    kind="malformed_correction",
+                    correction=state.model_copy(update={"attempts": attempts}),
+                ) from error
+            outcome = self._check_candidate(
+                state.document,
+                payload,
+                prompt_version=state.prompt_version,
+                aliases=aliases,
+            )
+            if isinstance(outcome, SemanticParseResult):
+                return outcome
+            state = state.model_copy(
+                update={
+                    "failed_json": payload,
+                    "errors": outcome,
+                    "attempts": attempts,
+                    "candidate_attempt": attempts,
+                }
+            )
+
+        feedback = "\n".join(state.errors)
+        raise SemanticParseError(
+            f"{prefix}Extraction failed (corrections attempted: {state.attempts - 1}). {feedback}",
+            kind="validation",
+            correction=state,
+        )
+
+    def parse_document(
+        self,
+        document: SourceDocument,
+        *,
+        aliases: Mapping[str, str] | None = None,
+        annotations: dict[str, str] | None = None,
+    ) -> SemanticParseResult:
+        """Route and extract once, then correct invalid teacher candidates up to budget."""
+        prompt_versions: list[str] = []
+        run_discourse = False
+        attempts = 0
+        try:
+            if self._config.enable_routing:
+                route, router_version = self.route_document(document)
+                run_discourse = route.run_discourse
+                prompt_versions.append(router_version)
+            attempts = 1
+            payload, extraction_version = self.generate_extraction_payload(
+                document,
+                catalog=self._catalog,
+                run_discourse=run_discourse,
+            )
+        except SemanticParseError as error:
+            raise SemanticParseError(
+                f"Document {document.document_id!r}: {error}",
+                kind="initial_response" if attempts else "routing",
+                attempts=attempts,
+                document=document,
+                annotations=annotations,
+            ) from error
+
+        prompt_versions.append(extraction_version)
+        prompt_version = "|".join(prompt_versions)
+        outcome = self._check_candidate(
+            document, payload, prompt_version=prompt_version, aliases=aliases
+        )
+        if isinstance(outcome, SemanticParseResult):
+            return outcome
+
+        def original_count(field: str) -> int | None:
+            values = payload.get(field, [])
+            return len(values) if isinstance(values, list) else None
+
+        return self.retry_rejected(
+            CorrectionState(
+                document=document,
+                annotations=annotations or {},
+                failed_json=payload,
+                errors=outcome,
+                attempts=1,
+                candidate_attempt=1,
+                original_assertion_count=original_count("assertions"),
+                original_entity_count=original_count("entities"),
+                run_discourse=run_discourse,
+                prompt_version=prompt_version,
+                ontology_versions=list(self._catalog.versions),
+            ),
+            aliases=aliases,
         )
 
 

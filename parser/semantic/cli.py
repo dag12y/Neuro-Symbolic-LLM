@@ -54,14 +54,23 @@ def _add_correction_argument(arguments: argparse.ArgumentParser) -> None:
     )
 
 
-def add_document_export_arguments(arguments: argparse.ArgumentParser) -> None:
+def add_document_export_arguments(
+    arguments: argparse.ArgumentParser, *, allow_replay: bool = True
+) -> None:
     """Register source, output, and operational export options."""
-    arguments.add_argument(
+    source = arguments.add_mutually_exclusive_group(required=True)
+    source.add_argument(
         "--input",
-        required=True,
         type=Path,
         help="UTF-8 text with one sentence per line, or a JSONL source/pilot manifest",
     )
+    if allow_replay:
+        source.add_argument(
+            "--retry-rejected",
+            type=Path,
+            metavar="PATH",
+            help="correct saved teacher candidates from a rejection JSONL",
+        )
     arguments.add_argument(
         "--output", required=True, type=Path, help="accepted parse-result JSONL"
     )
@@ -151,7 +160,7 @@ def build_argument_parser() -> argparse.ArgumentParser:
         command = commands.add_parser(
             name, help="generate validated parse results and optional student pairs"
         )
-        add_document_export_arguments(command)
+        add_document_export_arguments(command, allow_replay=name == "export-documents")
         command.add_argument(
             "--target",
             choices=(SEMANTIC_CONTRACT_VERSION,),

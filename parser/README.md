@@ -198,6 +198,35 @@ Export a file of sentences:
 python -m parser.semantic export-documents --input data/source.jsonl --output data/results.jsonl
 ```
 
+To recover rejected documents, supply the previous rejection file and a fresh output path:
+
+```bash
+python -m parser.semantic export-documents \
+  --retry-rejected data/results.rejected.jsonl --max-corrections 2 \
+  --output data/rescued.jsonl --student-pairs-output data/rescued.pairs.jsonl
+```
+
+Each replay starts at correction using the saved document, routing decision,
+failed JSON and validation errors. The budget grants additional corrections
+per document. Rescued documents use the usual metadata and optional pair
+writers. Outstanding rejections go to `data/rescued.rejected.jsonl`. Use
+`--resume` with the same arguments to continue an interrupted replay.
+Checkpoints cover completed rows. An interrupted row restarts from its
+input rejection record.
+
+In a rejection row, `attempts` counts extraction and correction responses,
+including malformed responses. Routing uses zero attempts. `failed_json` and
+`errors` describe the object at `candidate_attempt`. If a later correction
+was malformed, `kind` is `malformed_correction` and `error` explains that
+response. Replay uses the saved object's validation errors. Original counts
+refer to the first output's top-level lists. A missing list counts as zero
+and a field with the wrong type has a null count.
+
+Legacy rows, duplicate sources, and failures without a decoded candidate
+are carried forward with a reason and use zero model calls. Use the same
+ontology versions as the original export. A zero replay budget carries
+candidates forward for a later run.
+
 Run the teacher–student chain end to end (extraction, splits, student
 training, evaluation):
 

@@ -511,3 +511,307 @@ def test_exported_results_convert_to_valid_miner_documents(tmp_path: Path) -> No
     assert [document.document_id for document in documents] == ["doc-1", "doc-2"]
     assert documents[0].assertions[0].predicate == "Event"
     assert documents[0].parser.ontology_versions == catalog.versions
+
+
+def _rows(path):
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def _export_paths(root, name):
+    return {
+        "output_path": root / f"{name}.jsonl",
+        "rejected_path": root / f"{name}.rejected.jsonl",
+    }
+
+
+def test_cli_replay_uses_latest_failure_and_normal_output_writers(
+    tmp_path, monkeypatch
+):
+    source = tmp_path / "sources.jsonl"
+    text = "Mira left."
+    annotations = {"source_dataset": "pilot", "source_domain": "news"}
+    manifest = json.dumps({"text": text, **annotations})
+    source.write_text(manifest + "\n" + _source_line("doc-2", "Sol arrived.") + "\n")
+    first = target(text)
+    first["entities"][0]["entity_type"] = "Entity"
+    replies = iter(
+        [{"run_discourse": True}, first, {}, {"run_discourse": False}, first, {}]
+    )
+    teacher = _parser(lambda **_: json.dumps(next(replies)))
+    teacher._config = replace(teacher._config, enable_routing=True)
+    original = _export_paths(tmp_path, "initial")
+    export_catalog_documents(teacher, input_path=source, **original)
+    rejects = original["rejected_path"]
+    before = rejects.read_bytes()
+    row1, row2 = _rows(rejects)
+    assert (row1["line_number"], row1["raw_line"], row1["kind"]) == (
+        1,
+        manifest,
+        "validation",
+    )
+    assert row1["attempts"] == row1["candidate_attempt"] == 2
+    assert row1["failed_json"] == {}
+    assert row1["errors"] == [
+        "extraction: Extraction must contain at least one assertion or rule"
+    ]
+    assert row1["original_assertion_count"] == row1["original_entity_count"] == 1
+    assert row1["annotations"] == annotations
+    assert row1["run_discourse"] and "discourse" in row1["prompt_version"]
+    assert row2["attempts"] == 2
+
+    calls = []
+
+    def correct(*, prompt, model):
+        calls.append(prompt)
+        assert prompt.startswith("## VALIDATION CORRECTION")
+        saved = (row1, row2)[len(calls) - 1]
+        assert json.loads(prompt.split("Previous JSON:\n")[1]) == saved["failed_json"]
+        assert "\n".join(saved["errors"]) in prompt
+        return json.dumps(target(text) if len(calls) == 1 else {"entities": []})
+
+    monkeypatch.setattr(
+        model_config, "create_backend", lambda profile: CallableBackend(correct)
+    )
+    pairs = tmp_path / "pairs.jsonl"
+    assert (
+        cli.main(
+            [
+                "export-documents",
+                "--retry-rejected",
+                str(rejects),
+                "--output",
+                str(tmp_path / "rescued.jsonl"),
+                "--student-pairs-output",
+                str(pairs),
+                "--include-metta",
+            ]
+        )
+        == 2
+    )
+    assert len(calls) == 2
+    assert rejects.read_bytes() == before
+    (accepted,) = _rows(tmp_path / "rescued.jsonl")
+    assert accepted["document"] == row1["document"]
+    assert accepted["provenance"]["prompt_version"] == row1["prompt_version"]
+    for sidecar in (pairs, tmp_path / "rescued.metadata.jsonl"):
+        (item,) = _rows(sidecar)
+        assert item["document_id"] == row1["document"]["document_id"]
+        assert all(item[k] == v for k, v in annotations.items())
+    assert _rows(tmp_path / "rescued.metadata.jsonl")[0]["metta"]
+    (still_failed,) = _rows(tmp_path / "rescued.rejected.jsonl")
+    assert still_failed["attempts"] == still_failed["candidate_attempt"] == 3
+    assert still_failed["failed_json"] == {"entities": []}
+    for field in (
+        "line_number",
+        "raw_line",
+        "original_assertion_count",
+        "original_entity_count",
+        "document",
+    ):
+        assert still_failed[field] == row2[field]
+
+
+def test_malformed_corrections_keep_last_object_and_its_own_errors(tmp_path):
+    source = tmp_path / "source.jsonl"
+    source.write_text(_source_line("doc-1", "Mira left.") + "\n")
+    initial = _export_paths(tmp_path, "initial")
+    replies = iter(["{}", "{bad"])
+    export_catalog_documents(
+        _parser(lambda **_: next(replies)), input_path=source, **initial
+    )
+    (original,) = _rows(initial["rejected_path"])
+    assert original["kind"] == "malformed_correction"
+    assert original["candidate_attempt"] == 1 and original["attempts"] == 2
+    assert "invalid correction JSON" in original["error"]
+    assert original["failed_json"] == {}
+    assert original["errors"] == [
+        "extraction: Extraction must contain at least one assertion or rule"
+    ]
+
+    calls = []
+
+    def correct(*, prompt, model):
+        calls.append(prompt)
+        assert original["errors"][0] in prompt
+        assert "invalid correction JSON" not in prompt
+        return "[]" if len(calls) == 1 else json.dumps(target("Mira left."))
+
+    teacher = _parser(correct)
+    teacher._require_structured_output = True
+    incompatible = _export_paths(tmp_path, "incompatible")
+    export_catalog_documents(
+        teacher, retry_rejected=initial["rejected_path"], **incompatible
+    )
+    (carried,) = _rows(incompatible["rejected_path"])
+    assert all(carried[key] == value for key, value in original.items())
+    assert "does not support JSON-schema decoding" in carried["replay_reason"]
+    assert calls == []
+    teacher._require_structured_output = False
+    second = _export_paths(tmp_path, "second")
+    export_catalog_documents(
+        teacher, retry_rejected=incompatible["rejected_path"], **second
+    )
+    (latest,) = _rows(second["rejected_path"])
+    assert latest["attempts"] == 3 and latest["candidate_attempt"] == 1
+    assert "must be a JSON object" in latest["error"]
+    assert latest["errors"] == original["errors"]
+    result = export_catalog_documents(
+        teacher,
+        retry_rejected=second["rejected_path"],
+        **_export_paths(tmp_path, "third"),
+    )
+    assert result.accepted == 1 and len(calls) == 2
+
+
+def test_export_cli_requires_exactly_one_source():
+    parser = cli.build_argument_parser()
+    for args in ([], ["--input", "source.txt", "--retry-rejected", "rejects.jsonl"]):
+        with pytest.raises(SystemExit):
+            parser.parse_args(["export-documents", "--output", "out.jsonl", *args])
+
+
+def test_zero_budget_and_nonreplayable_records_make_no_calls(tmp_path):
+    source = tmp_path / "source.jsonl"
+    source.write_text(
+        "\n".join(
+            [
+                "not-json",
+                _source_line("a", "A."),
+                _source_line("b", "B."),
+                _source_line("c", "C."),
+                _source_line("c", "Duplicate."),
+            ]
+        )
+        + "\n"
+    )
+    replies = iter(
+        ["{}", '{"run_discourse": false}', "[]", '{"run_discourse": false}', "{}"]
+    )
+    teacher = _parser(lambda **_: next(replies))
+    teacher._config = replace(teacher._config, max_corrections=0, enable_routing=True)
+    initial = _export_paths(tmp_path, "initial")
+    export_catalog_documents(teacher, input_path=source, **initial)
+    records = _rows(initial["rejected_path"])
+    assert [r["kind"] for r in records] == [
+        "invalid_source",
+        "routing",
+        "initial_response",
+        "validation",
+        "duplicate",
+    ]
+    assert [r["attempts"] for r in records] == [0, 0, 1, 1, 0]
+    assert all("failed_json" not in records[i] for i in (0, 1, 2, 4))
+    legacy = {"line_number": 81, "raw_line": "original", "error": "old error"}
+    corrupt = {**records[3], "attempts": False}
+    mixed = tmp_path / "mixed.jsonl"
+    mixed.write_text(
+        "bad JSON\n" + "\n".join(map(json.dumps, [legacy, corrupt, *records])) + "\n"
+    )
+    before = mixed.read_bytes()
+
+    def unexpected(**_):
+        pytest.fail("Replay must make zero model calls")
+
+    teacher = _parser(unexpected)
+    teacher._config = replace(teacher._config, max_corrections=0)
+    output = _export_paths(tmp_path, "retry")
+    export_catalog_documents(teacher, retry_rejected=mixed, **output)
+    rows = _rows(output["rejected_path"])
+    assert [r["kind"] for r in rows] == [
+        "invalid_rejection",
+        "legacy",
+        "invalid_rejection",
+        *[r["kind"] for r in records],
+    ]
+    assert all(row["replay_reason"] for row in rows)
+    assert all(rows[1][key] == value for key, value in legacy.items())
+    assert all(rows[6][key] == value for key, value in records[3].items())
+    assert mixed.read_bytes() == before
+    teacher._config = replace(teacher._config, max_corrections=2)
+    only_invalid = tmp_path / "no-candidates.jsonl"
+    only_invalid.write_text(
+        "\n".join(json.dumps(r) for r in rows if r["kind"] != "validation")
+    )
+    result = export_catalog_documents(
+        teacher, retry_rejected=only_invalid, **_export_paths(tmp_path, "nonreplayable")
+    )
+    assert result.accepted == 0 and result.rejected == 7
+
+
+def test_interrupted_replay_resumes_with_same_input_and_settings(tmp_path):
+    source = tmp_path / "source.txt"
+    source.write_text("First.\nSecond.\n")
+    teacher = _parser(lambda **_: "{}")
+    teacher._config = replace(teacher._config, max_corrections=0)
+    initial = _export_paths(tmp_path, "initial")
+    export_catalog_documents(teacher, input_path=source, **initial)
+    rejects = initial["rejected_path"]
+    rows = _rows(rejects)
+    # Include a duplicate of a completed row after the interruption.
+    with rejects.open("a") as handle:
+        handle.write(json.dumps(rows[0]) + "\n")
+    before = rejects.read_bytes()
+    calls = []
+
+    def correct(*, prompt, model):
+        assert prompt.startswith("## VALIDATION CORRECTION")
+        text = "First." if "First." in prompt else "Second."
+        calls.append(text)
+        if len(calls) == 2:
+            raise ConnectionError("private provider detail")
+        return json.dumps(target(text))
+
+    teacher = _parser(correct)
+    output = _export_paths(tmp_path, "retry")
+    with pytest.raises(ModelGenerationError):
+        export_catalog_documents(teacher, retry_rejected=rejects, **output)
+    checkpoint = json.loads((tmp_path / "retry.jsonl.checkpoint.json").read_text())
+    assert (
+        checkpoint["accepted"] == 1
+        and checkpoint["identity"]["mode"] == "retry_rejected"
+    )
+    with pytest.raises(ValueError, match="checkpoint"):
+        export_catalog_documents(teacher, input_path=rejects, resume=True, **output)
+    # Even a byte-only change to the same input path invalidates the checkpoint.
+    rejects.write_bytes(before + b"\n")
+    with pytest.raises(ValueError, match="checkpoint"):
+        export_catalog_documents(teacher, retry_rejected=rejects, resume=True, **output)
+    rejects.write_bytes(before)
+    teacher._config = replace(teacher._config, max_corrections=2)
+    with pytest.raises(ValueError, match="checkpoint"):
+        export_catalog_documents(teacher, retry_rejected=rejects, resume=True, **output)
+    teacher._config = replace(teacher._config, max_corrections=1)
+    result = export_catalog_documents(
+        teacher, retry_rejected=rejects, resume=True, **output
+    )
+    assert calls == ["First.", "Second.", "Second."]
+    assert result.accepted == 2 and result.rejected == 1
+    assert _rows(output["rejected_path"])[0]["kind"] == "duplicate"
+    assert rejects.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "collision",
+    ["output_path", "rejected_path", "metadata_output", "student_pairs_path"],
+)
+def test_replay_refuses_output_aliases(tmp_path, collision):
+    rejects = tmp_path / "prior.jsonl"
+    rejects.write_text("original rejected data\n")
+    alias = tmp_path / "alias.jsonl"
+    alias.symlink_to(rejects)
+    outputs = _export_paths(tmp_path, "rescued")
+    outputs[collision] = alias
+    with pytest.raises(ValueError, match="must all differ"):
+        export_catalog_documents(_parser(), retry_rejected=rejects, **outputs)
+    assert rejects.read_text() == "original rejected data\n"
+
+
+def test_replay_checkpoint_temp_cannot_overwrite_input_via_hardlink(tmp_path):
+    rejects = tmp_path / "prior.jsonl"
+    rejects.write_bytes(b"original data\n")
+    (tmp_path / "rescued.jsonl.checkpoint.json.tmp").hardlink_to(rejects)
+    with pytest.raises(ValueError, match="must all differ"):
+        export_catalog_documents(
+            _parser(), retry_rejected=rejects, **_export_paths(tmp_path, "rescued")
+        )
+    assert rejects.read_bytes() == b"original data\n"

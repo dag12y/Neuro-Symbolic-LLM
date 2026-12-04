@@ -233,6 +233,23 @@ def test_first_valid_correction_stops_loop():
     assert len(backend.calls) == 2
 
 
+def test_teacher_error_keeps_original_counts_and_latest_candidate():
+    document = SourceDocument(
+        document_id="doc-1", corpus_id="pilot", source_text="Mira left."
+    )
+    original = {"entities": "wrong shape", "assertions": [{}, {}]}
+    parser, backend = _teacher([json.dumps(original), "{}"])
+    with pytest.raises(SemanticParseError) as caught:
+        parser.parse_document(document, annotations={"source_domain": "news"})
+    error = caught.value
+    assert error.document == document and error.annotations == {"source_domain": "news"}
+    assert error.kind == "validation" and error.attempts == len(backend.calls) == 2
+    state = error.correction
+    assert state is not None and state.candidate_attempt == 2
+    assert state.failed_json == {} and len(state.errors) == 1
+    assert state.original_entity_count is None and state.original_assertion_count == 2
+
+
 @pytest.mark.parametrize(
     "response,reason",
     [
