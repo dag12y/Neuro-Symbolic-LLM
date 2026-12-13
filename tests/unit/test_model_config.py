@@ -169,3 +169,40 @@ def test_teacher_factory_rejects_students_before_backend_creation(
     )
     with pytest.raises(ValueError, match="distilled parser"):
         model_config.build_reference_semantic_parser(max_corrections=3)
+
+
+def test_all_qwen_profiles_have_one_explicit_budget(monkeypatch):
+    from parser.semantic import model_config
+
+    profiles = yaml.safe_load(default_model_config_path().read_text())["profiles"]
+    names = {
+        name
+        for name, profile in profiles.items()
+        if "qwen" in profile.get("model", "").lower()
+    }
+    assert names == {
+        "ollama",
+        "ollama_qwen05",
+        "ollama_qwen25_3b",
+        "ollama_qwen3_8b",
+        "ollama_catalog",
+        "ollama_qwen3_32b",
+        "ollama_qwen3_8_27b",
+        "transformers_local",
+    }
+    monkeypatch.setattr(model_config, "create_backend", lambda _: object())
+    for name in names:
+        profile = load_model_profile(profile_name=name)
+        assert profile.settings["max_corrections"] == 1
+        assert (
+            model_config.build_reference_semantic_parser(
+                profile_name=name
+            )._config.max_corrections
+            == 1
+        )
+        assert (
+            model_config.build_reference_semantic_parser(
+                profile_name=name, max_corrections=0
+            )._config.max_corrections
+            == 0
+        )

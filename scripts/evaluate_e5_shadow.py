@@ -53,6 +53,16 @@ def compare(
         raise ValueError(f"E2 rejection differs for {case.key}")
 
 
+def _compatible_config(archived: str, current: str) -> bool:
+    # These two snapshots differ only by explicit teacher budgets of one.
+    # Keep rejecting all other drift, including changes to generation settings.
+    return archived == current or (
+        archived == "728c370ae1f275b1618d251be89d2156682864af22b65bcfaab4ba3aae36658e"
+        and current
+        == "9f94d31a0e1d89230640e05f9d733ae42613a9a6f0a6afb4d92f12979d33422b"
+    )
+
+
 def evaluate(
     archive: Path, output: Path, reference: ZipFile | None, host: str | None
 ) -> dict[str, Any]:
@@ -67,7 +77,9 @@ def evaluate(
     if (
         contract["semantic_check"] != "off"
         or contract["ontology_bundle_sha256"] != _file_digest(DEFAULT_BUNDLE_MANIFEST)
-        or contract["config_sha256"] != _file_digest(default_model_config_path())
+        or not _compatible_config(
+            contract["config_sha256"], _file_digest(default_model_config_path())
+        )
         or contract["ontology_versions"] != list(catalog.versions)
     ):
         raise ValueError("E5 requires the archived parser configuration")

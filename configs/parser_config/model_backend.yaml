@@ -42,6 +42,7 @@ profiles:
   ollama:
     provider: ollama
     model: qwen3:8b
+    max_corrections: 1
     host_env: OLLAMA_HOST
     max_output_tokens: 10000
     num_ctx: 32768
@@ -49,6 +50,7 @@ profiles:
   ollama_qwen05:
     provider: ollama
     model: qwen2.5:0.5b
+    max_corrections: 1
     host_env: OLLAMA_HOST
     max_output_tokens: 10000
     num_ctx: 24576
@@ -57,6 +59,7 @@ profiles:
   ollama_qwen25_3b:
     provider: ollama
     model: qwen2.5:3b
+    max_corrections: 1
     host_env: OLLAMA_HOST
     max_output_tokens: 10000
     num_ctx: 24576
@@ -65,6 +68,7 @@ profiles:
   ollama_qwen3_8b:
     provider: ollama
     model: qwen3:8b
+    max_corrections: 1
     host_env: OLLAMA_HOST
     max_output_tokens: 16000
     num_ctx: 32768
@@ -90,6 +94,7 @@ profiles:
   ollama_catalog:
     provider: ollama
     model: qwen3:8b
+    max_corrections: 1
     host_env: OLLAMA_HOST
     max_output_tokens: 10000
     num_ctx: 24576
@@ -99,6 +104,7 @@ profiles:
   ollama_qwen3_32b:
     provider: ollama
     model: qwen3:32b
+    max_corrections: 1
     host_env: OLLAMA_HOST
     max_output_tokens: 10000
     num_ctx: 32768
@@ -120,6 +126,7 @@ profiles:
   transformers_local:
     provider: transformers-local
     model: Qwen/Qwen2.5-3B-Instruct
+    max_corrections: 1
     hf_token_env: HF_TOKEN
     max_new_tokens: 10000
 
