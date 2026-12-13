@@ -6,6 +6,8 @@ deterministic [MeTTa view](#metta-view) and converted into documents for
 [hybrid-miner](https://github.com/iCog-Labs-Dev/hybrid-miner) by the
 [symbolic pipeline](../symbolic_pipeline/README.md).
 
+For opt-in research evaluation, see [E5 Shadow Integration](e5_shadow.md). The default teacher correction path is unchanged.
+
 ## Overview
 
 ```text
