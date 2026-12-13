@@ -268,6 +268,10 @@ def export_catalog_documents(
     """Stream documents and retain fingerprinted checkpoints on interruption."""
     import sys
 
+    if not isinstance(parser, ReferenceSemanticParser):
+        raise ValueError(
+            "Document export and rejection replay require a teacher parser"
+        )
     if progress_every < 1:
         raise ValueError("progress_every must be positive")
     replay = retry_rejected is not None

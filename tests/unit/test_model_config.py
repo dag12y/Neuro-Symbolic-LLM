@@ -147,3 +147,25 @@ def test_model_env_resolves_model_and_rejects_ambiguous_profiles(
     assert "model_env" not in profile.settings
     with pytest.raises(ValueError, match="either 'model' or 'model_env'"):
         load_model_profile(config, profile_name="both")
+
+
+@pytest.mark.parametrize("checkpoint", [False, True])
+def test_teacher_factory_rejects_students_before_backend_creation(
+    monkeypatch, tmp_path, checkpoint
+):
+    from parser.semantic import model_config
+
+    if checkpoint:
+        (tmp_path / "training_metadata.json").write_text("{}")
+    profile = model_config.ModelProfile(
+        name="test",
+        provider="ollama",
+        model=str(tmp_path) if checkpoint else "qwen3:8b",
+        settings={"max_corrections": 3, **({} if checkpoint else {"role": "student"})},
+    )
+    monkeypatch.setattr(model_config, "load_model_profile", lambda *a, **kw: profile)
+    monkeypatch.setattr(
+        model_config, "create_backend", lambda *_: pytest.fail("backend loaded")
+    )
+    with pytest.raises(ValueError, match="distilled parser"):
+        model_config.build_reference_semantic_parser(max_corrections=3)

@@ -679,3 +679,37 @@ def test_semantic_infrastructure_failure_propagates():
     # The scripted backend exhausts its responses during semantic generation.
     with pytest.raises(ModelGenerationError):
         parser.parse("Mira left.")
+
+
+@pytest.mark.parametrize("invalid", [False, True])
+def test_student_never_corrects_with_teacher_budget(
+    distilled_student, monkeypatch, tmp_path, invalid
+):
+    from parser.semantic.catalog_document_export import export_catalog_documents
+
+    parser, tokenizer, model = distilled_student
+    parser._config = SemanticParserConfig(model_name="qwen3:8b", max_corrections=3)
+    parser.meaning_checker = MagicMock(side_effect=AssertionError)
+    monkeypatch.setattr(
+        parser, "_apply_repairs", lambda *_: pytest.fail("student repair")
+    )
+    assert not hasattr(parser, "repair_extraction_payload")
+    assert not hasattr(parser, "retry_rejected")
+    if invalid:
+        tokenizer.decode.return_value = json.dumps(target("Mira left.")).replace(
+            "Mira", "MIRA"
+        )
+        with pytest.raises(SemanticParseError):
+            parser.parse("Mira left.")
+    else:
+        assert not parser.parse("Mira left.").provenance.repairs
+    for mode in ("input_path", "retry_rejected"):
+        with pytest.raises(ValueError, match="teacher parser"):
+            export_catalog_documents(
+                parser,
+                **{mode: tmp_path / "input"},
+                output_path=tmp_path / "out",
+                rejected_path=tmp_path / "bad",
+            )
+    model.generate.assert_called_once()
+    parser.meaning_checker.assert_not_called()

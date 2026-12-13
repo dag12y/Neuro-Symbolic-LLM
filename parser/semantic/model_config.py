@@ -24,7 +24,7 @@ from typing import Any
 
 import yaml
 
-from parser.ontology.catalog import OntologyCatalog, load_ontology_catalog
+from parser.ontology.catalog import OntologyCatalog
 from parser.semantic.backends import (
     AnthropicBackend,
     GeminiBackend,
@@ -313,11 +313,8 @@ def build_reference_semantic_parser(
         profile.settings.get("role") == "student"
         or (Path(profile.model) / "training_metadata.json").is_file()
     ):
-        from parser.semantic.catalog_student import validate_catalog_student_checkpoint
-
-        validate_catalog_student_checkpoint(
-            profile.model,
-            catalog=catalog if catalog is not None else load_ontology_catalog(),
+        raise ValueError(
+            "Student profiles and checkpoints require the distilled parser"
         )
     return ReferenceSemanticParser(
         backend=create_backend(profile),
