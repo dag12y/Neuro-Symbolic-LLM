@@ -48,6 +48,11 @@ def _add_correction_argument(arguments: argparse.ArgumentParser) -> None:
         return count
 
     arguments.add_argument(
+        "--correction-strategy",
+        choices=("standard", "revised"),
+        help="teacher correction strategy (default: profile or standard)",
+    )
+    arguments.add_argument(
         "--max-corrections",
         type=budget,
         help="maximum teacher corrections per extraction (0 disables; default: profile or 1)",
@@ -337,6 +342,7 @@ def _run_parse(arguments: argparse.Namespace) -> None:
         profile_name=arguments.profile,
         catalog=command_catalog(arguments),
         max_corrections=arguments.max_corrections,
+        correction_strategy=arguments.correction_strategy,
     )
     _print_document(
         parser.parse(arguments.sentence, context=arguments.context), arguments.format
@@ -626,6 +632,7 @@ def _run_e2e(arguments: argparse.Namespace) -> int:
                     config=arguments.config,
                     profile=arguments.profile,
                     max_corrections=arguments.max_corrections,
+                    correction_strategy=arguments.correction_strategy,
                     input=input_path,
                     output=documents,
                     rejected_output=root / "rejected.jsonl",

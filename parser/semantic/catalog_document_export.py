@@ -337,6 +337,8 @@ def export_catalog_documents(
     # Older checkpoints used the fixed budget of one.
     if parser.meaning_checker is not None:
         identity["semantic_check_enabled"] = True
+    if parser._config.correction_strategy != "standard":
+        identity["correction_strategy"] = parser._config.correction_strategy
     if replay or parser._config.max_corrections != 1:
         identity["max_corrections"] = parser._config.max_corrections
     if replay:

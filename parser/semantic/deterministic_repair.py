@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter, defaultdict
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -16,7 +16,12 @@ from parser.semantic.normalization import (
     SemanticNormalizationError,
     normalize_extraction_payload,
 )
-from parser.semantic.schema import SemanticArgument, SourceDocument, SourceQuote
+from parser.semantic.schema import (
+    SemanticArgument,
+    SemanticParseResult,
+    SourceDocument,
+    SourceQuote,
+)
 
 Path = tuple[str | int, ...]
 Span = tuple[int, int]
@@ -324,3 +329,34 @@ def repair_candidate(
             )
 
     return repaired, changes
+
+
+@dataclass
+class RepairOutcome:
+    repairs: list[Repair]
+    result: SemanticParseResult | None = None
+    errors: list[str] | None = None
+    blocked_cleanup: list[str] | None = None
+
+
+def validate_repair(
+    document: SourceDocument,
+    candidate: dict[str, Any],
+    catalog: OntologyCatalog,
+    check: Callable[[dict[str, Any]], SemanticParseResult | list[str]],
+) -> RepairOutcome:
+    """Accept edits only after full validation without destructive cleanup."""
+    edited, repairs = repair_candidate(document, candidate, catalog)
+    if not repairs:
+        return RepairOutcome(repairs)
+    result = check(edited)
+    if isinstance(result, list):
+        return RepairOutcome(repairs, errors=result)
+    blocked: list[str] = [
+        r.kind
+        for r in result.provenance.repairs
+        if r.kind in {"rule_duplicate", "pronoun_in_rule"}
+    ]
+    if blocked:
+        return RepairOutcome(repairs, blocked_cleanup=blocked)
+    return RepairOutcome(repairs, result=result)

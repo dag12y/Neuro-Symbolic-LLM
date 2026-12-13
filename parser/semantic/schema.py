@@ -408,6 +408,7 @@ class SemanticRepair(SemanticSchemaModel):
     """
 
     kind: Literal[
+        "deterministic_repair",
         "predicate_contract",
         "pronoun_kind",
         "pronoun_in_rule",

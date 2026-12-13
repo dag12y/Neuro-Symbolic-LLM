@@ -153,13 +153,7 @@ def constrain_replacement_schema(schema: Schema, catalog: OntologyCatalog) -> Sc
 
 
 class OntologyConstrainedParser(ReferenceSemanticParser):
-    """Select the experimental schema only for structural correction calls."""
+    """Select constrained generation without changing the correction prompt."""
 
     def _build_structural_correction_output_schema(self) -> Schema:
-        if not callable(getattr(self._backend, "generate_json", None)):
-            raise ValueError(
-                "Ontology-constrained correction requires a structured backend"
-            )
-        return constrain_replacement_schema(
-            self._build_extraction_output_schema(), self._catalog
-        )
+        return self._constrained_schema()

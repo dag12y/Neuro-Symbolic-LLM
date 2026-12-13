@@ -298,11 +298,17 @@ def build_reference_semantic_parser(
     model_revision: str | None = None,
     require_structured_output: bool = False,
     max_corrections: int | None = None,
+    correction_strategy: str | None = None,
 ) -> ReferenceSemanticParser:
     """Build a reference parser using the active YAML model profile."""
     profile = load_model_profile(config_path, profile_name=profile_name)
     config = SemanticParserConfig(
         model_name=profile.model,
+        correction_strategy=(
+            correction_strategy
+            if correction_strategy is not None
+            else profile.settings.get("correction_strategy", "standard")
+        ),
         max_corrections=(
             max_corrections
             if max_corrections is not None

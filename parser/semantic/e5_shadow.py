@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from parser.ontology.catalog import OntologyCatalog
 from parser.semantic.backends import ModelBackend, OutputTruncatedError
-from parser.semantic.deterministic_repair import Repair, repair_candidate
+from parser.semantic.deterministic_repair import Repair, validate_repair
 from parser.semantic.ontology_generation_schema import OntologyConstrainedParser
 from parser.semantic.schema import SemanticParseResult, SourceDocument
 from parser.semantic.semantic_parser import (
@@ -44,14 +44,14 @@ class E5Shadow:
     ):
         self.initial = ReferenceSemanticParser(
             backend=backend,
-            config=replace(config, max_corrections=0),
+            config=replace(config, correction_strategy="standard", max_corrections=0),
             catalog=catalog,
             model_revision=model_revision,
             require_structured_output=True,
         )
         self.constrained = OntologyConstrainedParser(
             backend=backend,
-            config=replace(config, max_corrections=1),
+            config=replace(config, correction_strategy="standard", max_corrections=1),
             catalog=catalog,
             model_revision=model_revision,
             require_structured_output=True,
@@ -98,23 +98,17 @@ class E5Shadow:
 
         if check(state.failed_json) != state.errors:
             raise ValueError("Original validation errors differ")
-        edited, repairs = repair_candidate(
-            state.document, state.failed_json, self.catalog
+        repair = validate_repair(state.document, state.failed_json, self.catalog, check)
+        trace = ShadowDecision(
+            terminal="E1",
+            original=state,
+            repairs=repair.repairs,
+            repair_errors=repair.errors or [],
+            blocked_cleanup=repair.blocked_cleanup or [],
+            result=repair.result,
         )
-        trace = ShadowDecision(terminal="E1", original=state, repairs=repairs)
-        if repairs:
-            first = check(edited)
-            if isinstance(first, SemanticParseResult):
-                trace.blocked_cleanup = [
-                    r.kind
-                    for r in first.provenance.repairs
-                    if r.kind in {"rule_duplicate", "pronoun_in_rule"}
-                ]
-                if not trace.blocked_cleanup:
-                    trace.result = first
-                    return trace
-            else:
-                trace.repair_errors = first
+        if trace.result is not None:
+            return trace
 
         # Never pair a partial edit or its diagnostics with the original rejection.
         try:

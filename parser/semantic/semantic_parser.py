@@ -27,9 +27,11 @@ from parser.ontology.catalog import OntologyCatalog, load_ontology_catalog
 from parser.semantic.backends import ModelBackend, OutputTruncatedError
 from parser.semantic.catalog_prompt import (
     build_catalog_document_prompt,
+    build_correction_guidance,
     build_routed_extraction_prompt,
     build_router_prompt,
 )
+from parser.semantic.deterministic_repair import validate_repair
 from parser.semantic.metta_renderer import MettaRenderError
 from parser.semantic.metta_renderer import (
     render_metta as render_semantic_result,
@@ -203,8 +205,11 @@ class SemanticParserConfig:
     model_name: str
     enable_routing: bool = True
     max_corrections: int = 1
+    correction_strategy: str = "standard"
 
     def __post_init__(self) -> None:
+        if self.correction_strategy not in ("standard", "revised"):
+            raise ValueError("correction_strategy must be standard or revised")
         if not self.model_name.strip():
             raise ValueError("model_name cannot be empty")
         if (
@@ -681,10 +686,6 @@ class _BaseSemanticParser:
 
         return schema
 
-    def _build_structural_correction_output_schema(self) -> dict[str, Any]:
-        """Return the schema for a full structural replacement."""
-        return self._build_extraction_output_schema()
-
     @staticmethod
     def repair_rule_duplication(
         result: SemanticParseResult,
@@ -1043,6 +1044,24 @@ class ReferenceSemanticParser(_BaseSemanticParser):
         ) as error:
             return _validation_feedback(error, payload)
 
+    def _build_structural_correction_output_schema(self) -> dict[str, Any]:
+        if self._config.correction_strategy == "revised":
+            return self._constrained_schema()
+        return self._build_extraction_output_schema()
+
+    def _constrained_schema(self) -> dict[str, Any]:
+        from parser.semantic.ontology_generation_schema import (
+            constrain_replacement_schema,
+        )
+
+        if not callable(getattr(self._backend, "generate_json", None)):
+            raise ValueError(
+                "Ontology-constrained correction requires a structured backend"
+            )
+        return constrain_replacement_schema(
+            self._build_extraction_output_schema(), self._catalog
+        )
+
     def repair_extraction_payload(
         self,
         document: SourceDocument,
@@ -1086,6 +1105,12 @@ class ReferenceSemanticParser(_BaseSemanticParser):
             f"{label}:\n{feedback}\n\n"
             f"Previous JSON:\n{json.dumps(payload, ensure_ascii=False)}"
         )
+
+        if self._config.correction_strategy == "revised":
+            guidance = build_correction_guidance(
+                catalog, run_discourse, semantic=semantic
+            )
+            repair_prompt = guidance.text + repair_prompt
 
         cleaned = self._generate_json_text(
             repair_prompt,
@@ -1165,6 +1190,43 @@ class ReferenceSemanticParser(_BaseSemanticParser):
             candidate.provenance.repairs.append(loss)
         return candidate
 
+    def _repair_rejection(
+        self, state: CorrectionState, aliases: Mapping[str, str] | None
+    ) -> SemanticParseResult | None:
+        """Verify a saved candidate before using its diagnostics or attempting edits."""
+        guidance = build_correction_guidance(self._catalog, state.run_discourse)
+        if state.ontology_versions != list(self._catalog.versions) or not (
+            state.prompt_version == guidance.version
+            or state.prompt_version.endswith("|" + guidance.version)
+        ):
+            raise ValueError("Saved ontology or extraction guidance differs")
+
+        def check(payload: dict[str, Any]) -> SemanticParseResult | list[str]:
+            return self._check_candidate(
+                state.document,
+                payload,
+                aliases=aliases,
+                prompt_version=state.prompt_version,
+            )
+
+        if check(state.failed_json) != state.errors:
+            raise ValueError("Saved validation errors differ")
+        # Only initial candidates get deterministic edits, even across replay batches.
+        if state.candidate_attempt != 1:
+            return None
+        repair = validate_repair(
+            state.document, state.failed_json, self._catalog, check
+        )
+        if repair.result is not None:
+            for edit in repair.repairs:
+                repair.result.provenance.repairs.append(
+                    SemanticRepair(
+                        kind="deterministic_repair",
+                        detail=f"{edit.rule} at {edit.path}: {edit.reason}",
+                    )
+                )
+        return repair.result
+
     def retry_rejected(
         self,
         state: CorrectionState,
@@ -1173,6 +1235,19 @@ class ReferenceSemanticParser(_BaseSemanticParser):
     ) -> SemanticParseResult:
         """Spend a fresh correction budget starting from the last decoded candidate."""
         prefix = f"Document {state.document.document_id!r}: "
+        if (
+            self._config.correction_strategy == "revised"
+            and self._config.max_corrections
+        ):
+            repaired = self._repair_rejection(state, aliases)
+            if repaired is not None:
+                return self._semantic_correction(
+                    repaired,
+                    run_discourse=state.run_discourse,
+                    aliases=aliases,
+                    original_assertions=state.original_assertion_count,
+                    original_entities=state.original_entity_count,
+                )
         for _ in range(self._config.max_corrections):
             attempts = state.attempts + 1
             try:

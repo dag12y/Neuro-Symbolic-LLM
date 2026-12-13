@@ -486,3 +486,34 @@ def build_routed_extraction_prompt(
         ),
         text=combined,
     )
+
+
+def build_correction_guidance(
+    catalog: OntologyCatalog, run_discourse: bool, *, semantic: bool = False
+) -> CatalogDocumentPrompt:
+    """Reuse the routed instructions without interpolating document data twice."""
+    template = build_routed_extraction_prompt(
+        "{source_text}",
+        context="{context}",
+        catalog=catalog,
+        run_discourse=run_discourse,
+    )
+    instructions, slots = _INPUT_HEADING.split(template.text)
+    if (
+        slots.strip("\n")
+        != "Background context:\n{context}\n\nSource text:\n{source_text}"
+    ):
+        raise ValueError("Unexpected extraction input block")
+    kind = "semantic" if semantic else "validation"
+    return CatalogDocumentPrompt(
+        version=template.version,
+        text=(
+            f"## REFERENCE GUIDANCE FOR {kind.upper()} CORRECTION\n"
+            "Use the original extraction instructions below only as reference guidance "
+            "for correcting the previous JSON. Do not start an independent extraction. "
+            f"The {kind} correction request following this guidance and its output "
+            "schema take precedence.\n\n"
+            + instructions.rstrip()
+            + "\n\n## END OF REFERENCE GUIDANCE\n\n"
+        ),
+    )
