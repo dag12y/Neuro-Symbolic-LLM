@@ -47,6 +47,18 @@ class SourceQuote(SemanticSchemaModel):
     text: str = Field(pattern=_NOT_BLANK)
     occurrence: int = Field(default=0, ge=0)
 
+    def locate(self, source: str) -> tuple[int, int]:
+        """Return this quote's half-open offsets in the source text."""
+        start = -1
+        for _ in range(self.occurrence + 1):
+            start = source.find(self.text, start + 1)
+            if start == -1:
+                raise ValueError(
+                    f"Quote {self.text!r} occurrence {self.occurrence} "
+                    "is not in the source text"
+                )
+        return start, start + len(self.text)
+
 
 # ── Model output ─────────────────────────────────────────────────────────────
 
@@ -438,19 +450,7 @@ class SemanticParseResult(SemanticSchemaModel):
 
     def locate(self, quote: SourceQuote) -> tuple[int, int]:
         """Return the half-open character offsets of a quote in the source text."""
-
-        source = self.document.source_text
-        start = -1
-
-        for _ in range(quote.occurrence + 1):
-            start = source.find(quote.text, start + 1)
-            if start == -1:
-                raise ValueError(
-                    f"Quote {quote.text!r} occurrence {quote.occurrence} "
-                    "is not in the source text"
-                )
-
-        return start, start + len(quote.text)
+        return quote.locate(self.document.source_text)
 
     @model_validator(mode="after")
     def validate_quotes(self) -> SemanticParseResult:
