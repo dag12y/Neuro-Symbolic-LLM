@@ -1,5 +1,11 @@
 # Structural correction benchmark
 
+For the [matched teacher comparison](correction_experiment.md#matched-teacher-comparison),
+use the archived replay test. The budget sweep below is a separate procedure.
+It reads `correction_strategy` from the teacher profile. With `revised`, the
+first positive round also tries deterministic repair. A recovery without an
+LLM call counts toward acceptance, and consumes no correction call.
+
 Run one experiment per teacher and dataset. Use the same saved baseline output
 for budgets 0, 1, 2, and 3. Budget 0 runs ordinary export once. Each next round
 feeds the previous round's eligible rejection rows through ordinary replay

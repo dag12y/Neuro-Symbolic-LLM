@@ -6,7 +6,8 @@ deterministic [MeTTa view](#metta-view) and converted into documents for
 [hybrid-miner](https://github.com/iCog-Labs-Dev/hybrid-miner) by the
 [symbolic pipeline](../symbolic_pipeline/README.md).
 
-For opt-in research evaluation, see [E5 Shadow Integration](e5_shadow.md). The default teacher correction path is unchanged.
+For mentor review, select the [revised teacher correction loop](#revised-teacher-correction-loop).
+The standard teacher remains the default. See the [matched comparison](correction_experiment.md#matched-teacher-comparison) for structural results and costs.
 
 ## Overview
 
@@ -20,7 +21,7 @@ Model output: {"entities": [{"id": "supplier", "entity_type": "Entity",
 MeTTa view:   (Obligation (Evaluation deliver (List supplier goods)))
 ```
 
-Two parsers share one pipeline and return the same `SemanticParseResult`:
+Both parsers return a `SemanticParseResult`.
 
 - `ReferenceSemanticParser` uses a large teacher model for offline annotation.
 - `DistilledSemanticParser` uses a small fine-tuned student model for
@@ -51,27 +52,69 @@ flowchart TD
 
     subgraph deployment["Deployment"]
         direction LR
-        input["Source text"] --> student["Student parser"] --> shared["Same validation<br/>and repairs"] --> output["Parse result"]
+        input["Source text"] --> student["Student parser"] --> shared["Validate once<br/>without repair"] --> output["Parse result"]
     end
 
     pairs -. "fine-tuning" .-> student
     results -. "symbolic pipeline" .-> miner[("hybrid-miner")]
 ```
 
-### Parser pipeline
+### Revised teacher correction loop
+
+Select `correction_strategy: revised` in the teacher profile, pass
+`correction_strategy="revised"` to `SemanticParserConfig` or
+`build_reference_semantic_parser`, or use the command below. The CLI overrides
+the profile on `parse`, `export-documents`, `build-dataset` and the teacher
+step of `e2e`. Use `standard` for the original Task B behavior.
+
+```bash
+python -m parser.semantic --profile ollama_qwen3_8b parse "A bird can fly." \
+  --correction-strategy revised --max-corrections 1
+```
 
 ```mermaid
-flowchart LR
-    source["Source text"] --> router["Route<br/>(teacher only)"] --> extract["Extract"]
-    extract --> normalize["Normalize names<br/>and quotes"] --> validate["Validate against<br/>contract and catalog"]
-    validate --> accepted[("Accepted")]
-    validate -. "invalid, budget available" .-> correction["Correct latest JSON<br/>(teacher only)"]
-    correction --> normalize
-    validate -. "budget exhausted" .-> rejected[("Rejected")]
-    accepted --> metta["MeTTa view"]
-    accepted --> pairs[("Student pairs")]
-    accepted --> miner[("hybrid-miner")]
+flowchart TD
+    teacher[Teacher routes and extracts once] --> initial{Valid extraction?}
+    initial -->|Yes| accept[Structurally accepted]
+    initial -->|Invalid object| budget{Positive budget?}
+    initial -->|No decoded object| stop[Stop with diagnostic]
+    budget -->|No| reject[Keep rejection and matching diagnostics]
+    budget -->|Yes| edit[Repair a copy of the initial candidate]
+    edit --> safe{Edited, fully valid and safe?}
+    safe -->|Yes| accept
+    safe -->|No| original[Discard edits and use original JSON and errors]
+    original --> correct[Constrained replacement with original routed guidance]
+    correct --> check{Full validation}
+    check -->|Valid| accept
+    check -->|Malformed| reject
+    check -->|Invalid object| left{Budget left?}
+    left -->|No| reject
+    left -->|Yes| latest[Use latest replacement and matching errors]
+    latest --> correct
 ```
+
+The revised teacher tries source-grounded edits on a copy. A repair that
+would require rule deduplication or pronoun substitution inside a rule
+cannot pass this gate. Each LLM attempt includes the original general
+instructions and any routed discourse guidance as reference material.
+The builder removes the template's input block before appending the
+correction request, so source and context appear once outside the failed JSON.
+The constrained schema applies only to structural replacements. Use a
+backend with structured generation such as Ollama. The source, validation
+rules and initial extraction schema are unchanged.
+
+A positive budget enables the deterministic step without charging an LLM
+attempt. Zero disables both structural steps. The recommended budget is one.
+With a larger budget, the teacher validates each replacement and retries only
+the latest invalid object. A malformed correction stops the loop and retains
+the last usable object. Truncation and provider errors propagate through the
+existing generation error path. No fallback model is used.
+
+Replay checks ontology versions, the saved extraction prompt version and
+the original diagnostics before correction. Only initial candidates are
+eligible for deterministic repair. Resume with the same strategy and budget.
+
+### Standard teacher and student behavior
 
 With the default settings the teacher makes up to three model calls per document:
 
@@ -84,7 +127,11 @@ With the default settings the teacher makes up to three model calls per document
    or non-object response ends the attempt immediately, including during
    correction, because it provides no extraction object for the next attempt.
 
-The student makes one call, with no routing and no correction.
+The distilled student makes a single combined extraction call, normalizes
+names and validates the result. It never routes, repairs quotes, applies
+teacher cleanup, retries or receives semantic feedback. Its model name and
+any positive budget cannot enable correction. Teacher export and rejection
+replay refuse student parsers. Use `distill` for a trained student.
 
 Structural acceptance means the result passed extraction, catalog, and source
 grounding checks. The extraction can still miss source facts or misrepresent
@@ -138,11 +185,11 @@ The relation vocabulary comes from the versioned ontology modules in
 
 ### Repairs
 
-Some model mistakes are fixed instead of rejecting the whole document. Every
-repair is recorded in `provenance.repairs`, so its rate can be measured.
+The teacher records repairs in `provenance.repairs`.
 
 | Kind | What the parser did |
 | --- | --- |
+| `deterministic_repair` | Accepted a source-grounded edit and recorded the rule, field path and reason. |
 | `predicate_contract` | Cleared a stray `relation` or `fallback` on a catalog predicate |
 | `pronoun_kind` | Cleared a pronoun used as an entity kind |
 | `pronoun_in_rule` | Bound an unresolved pronoun in a universal rule to its only variable |
@@ -170,25 +217,34 @@ facts, so neither looks like something that happened. See its
 
 ## Model backend
 
-The parser reaches every model through one interface, so the model is chosen
-in configuration, not in code. All profiles are in
-[`configs/parser_config/model_backend.yaml`](../configs/parser_config/model_backend.yaml):
+[Model profiles](../configs/parser_config/model_backend.yaml) select the provider
+and generation settings. The active profile is `ollama_qwen3_8_27b`. Every
+Qwen teacher profile explicitly sets `max_corrections: 1`. The training
+base model in `student_config.yaml` has no teacher budget.
+
+For the matched evaluation settings, use this example as a separate YAML file
+and pass its path via `--config` before the command. The shipped profiles use
+different context or output limits. Allow enough context for the complete
+guidance, candidate and output.
 
 ```yaml
-active: ollama_catalog      # the default profile
-
+active: guided_teacher
 profiles:
-  ollama_catalog:           # one entry per model
+  guided_teacher:
     provider: ollama
-    model: ...
-  gemini:
-    provider: gemini
-    model: ...
+    model: qwen3:8b
+    host_env: OLLAMA_HOST
+    temperature: 0.0
+    think: false
+    num_ctx: 32768
+    max_output_tokens: 10000
+    max_corrections: 1
+    correction_strategy: revised
 ```
 
-**Default.** The profile named by `active`: a local Ollama model. Start the
-server with `ollama serve` and download the model once with
-`ollama pull MODEL`.
+Start the local service with `ollama serve` and install the chosen model with
+`ollama pull MODEL`. For reproducibility verify its digest against the
+[benchmark record](correction_experiment.md#matched-teacher-comparison).
 
 **Other models to choose.** The file has a ready profile for each provider:
 

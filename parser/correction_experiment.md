@@ -1,9 +1,91 @@
 # Teacher correction evaluation and implementation review
 
-## Production decision
+## Matched teacher comparison
 
-Keep the structural correction budget at **one** and retain the **current
-feedback** used in the benchmark. Current feedback includes the M1
+We recommend the [revised teacher correction loop](README.md#revised-teacher-correction-loop)
+with **one** structural replacement for controlled teacher use. Select
+`correction_strategy: revised` explicitly. Existing profiles retain standard
+Task B correction by default.
+
+The study reused a frozen sample of 100 English Web Treebank documents.
+The same 35 initial extractions passed. Deterministic repair recovered five
+more, leaving 60 failures. Both arms used the same failed JSON, validation
+errors, source, context, ontology-constrained schema and runtime validation.
+The revised arm added the original routed extraction instructions as
+reference guidance. The control used the [previous constrained strategy](e5_shadow.md),
+which differs from the standard Task B default.
+
+| Measure | Previous constrained teacher | Revised teacher |
+|---|---:|---:|
+| Structural acceptance | 51/100 | 57/100 |
+| Unresolved | 49 | 43 |
+| LLM corrections recovered | 11/60 | 17/60 |
+| General recoveries | 8/46 | 11/46 |
+| Discourse recoveries | 3/14 | 6/14 |
+| Correction calls | 60 | 60 |
+| Input tokens | 55,112 | 737,852 |
+| Output tokens | 52,830 | 52,843 |
+| Summed prefill seconds | 115.56 | 199.85 |
+| Summed decoding seconds | 2,512.19 | 2,981.64 |
+| Summed server seconds | 2,664.99 | 3,222.74 |
+| Summed client seconds | 2,665.68 | 3,225.24 |
+| Accepted replacements flagged for raw count loss | 1 | 2 |
+| Accepted replacements with fewer assertions after validation | 1 | 3 |
+| Output-limit stops | 1 | 0 |
+
+Eight pairs succeeded in both arms, nine only with guidance, three only
+with the previous strategy and 40 in neither. The gain was six percentage
+points overall, or ten points among eligible failures. The paired bootstrap
+95% interval for the latter was −1.67 to +21.67 points. Exact two-sided
+McNemar p = 0.146. The sample does not establish statistical significance.
+The revised strategy spent 13.39 times as many input tokens and 21% more
+summed client time. Each net extra structural acceptance cost about 93
+additional client seconds on this sample.
+
+The matched run used two Tesla T4 GPUs, Ollama 0.40.21 and Qwen3 8B
+digest `500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41`.
+Both arms used 32,768 context, a 10,000-token output limit, temperature zero
+and thinking disabled. Semantic feedback was off. Each GPU ran both arms
+for 30 documents, with balanced order. Ten pilot pairs counted toward the
+120 requests. Total session wall time was 3,735.06 seconds including setup.
+Peak sampled memory was 9,683 MiB per GPU. No context shifts were detected.
+The decoder warned in both arms that it could not enforce the unanchored
+`\S` pattern. Runtime validation remained active.
+
+**Structural acceptance does not establish semantic correctness.** The raw
+count flag compares top-level entities and assertions before cleanup.
+Cleanup may remove assertions later. Incorrect roles, substitutions and
+unsupported claims can survive with unchanged counts. Independent semantic
+assessment remains necessary. Results cover one model revision, one sample
+and one replacement budget.
+
+### Offline verification
+
+Obtain authorized copies of the frozen baseline and matched response ZIPs
+outside the checkout. The optional test verifies the archive identities,
+runs the revised parser on all 65 baseline rejections and compares complete
+request fingerprints, validated results and remaining rejection states.
+It uses a mock transport and skips if either path is missing.
+
+```bash
+export TEACHER_BASELINE="${ARCHIVES:?Set ARCHIVES}/m5c4-results-full-qwen-100-artifacts.zip"
+export REVISED_ARCHIVE="$ARCHIVES/e10-full-artifacts.zip"
+python -m pytest -q -rs tests/unit/test_revised_teacher_archive.py
+```
+
+| Archive | SHA-256 |
+|---|---|
+| Frozen baseline | `b95f6dc62b0e3049b99f936a39eae983ea39a33adb3b027f71cc3005f3ea01ef` |
+| Matched responses | `e775e061c9904d317c349563468288d4df986a7a57344d2eb0b3c78c32649a6b` |
+
+## Earlier feedback study
+
+The rest of this report records the original Task B comparison. In those
+historical tables, “revised feedback” denotes a separate wording experiment.
+It predates the original-guidance strategy described above.
+
+The original study retained the existing prompt and a budget of one.
+That prompt includes the M1
 field-specific error formatting, including assertion and argument positions,
 predicate, and expected versus actual types where available. For example,
 `assertions[0].arguments[0] (Event): expected Event, got Entity 'e1'`.
@@ -13,14 +95,15 @@ active catalog predicate list.
 The benchmark's exact implementation is in `current/` in the archived
 M5C.4 execution bundle. The bundled
 `parser/semantic/{catalog_prompt,schema,semantic_parser}.py` files are
-byte-identical to commit `4b8670a` and to the selected production files. The
+byte-identical to commit `4b8670a` at the time of that benchmark. The
 M6A exporter only clears an optional validation stage when it belongs to
 an older candidate. The newer M5C.2 wording and stage instrumentation
 live in the bundle's `overlay/`, with source and regression changes in the
 separate `revised-feedback.patch`. Apply it in an isolated checkout if
-needed. Production has no feedback-strategy setting.
+needed. The guided teacher uses the separate comparison above and does
+not apply that patch.
 
-The revised arm added specific replacement instructions for explicit-entity
+The historical wording variant added specific replacement instructions for explicit-entity
 fields, predicate signatures, unknown predicates, empty results, implicit
 propositions, and symbolic content. It omitted the general catalog predicate
 list from structural correction prompts. Since several changes were tested
@@ -150,7 +233,7 @@ reduction also needs manual interpretation.
 
 ### Interpretation and recommendations
 
-Keep current feedback and budget 1 as the production default. Its first
+The original study recommended current feedback and budget 1 as the default. Its first
 correction rescued 11 documents in 65 calls. The next two rounds made
 108 calls for three more. Higher budgets remain available for offline
 recovery. Review undeclared references and predicate signatures before
@@ -164,7 +247,7 @@ across reruns or hardware. A later validation study could review a blinded
 sample of paired disagreements and inspect assertions that disappear or
 change meaning. This milestone ran no new GPU experiments.
 
-## Audit against the original Task B acceptance criteria
+## Historical audit against the original Task B acceptance criteria
 
 | Criterion | Result and regression evidence |
 | --- | --- |
@@ -206,7 +289,7 @@ metadata tests against the real checker. Task A edits to model configuration,
 parser construction, schemas, or provenance are likely overlap points for
 review when that change becomes available.
 
-## Verification
+## Historical verification
 
 | Check | Result |
 | --- | --- |
@@ -217,7 +300,7 @@ review when that change becomes available.
 | Ruff, Black and `git diff --check eb8fc69` | Passed for the reviewed changes |
 | `mypy --follow-imports=silent parser/semantic scripts/benchmark_parser_corrections.py scripts/kaggle_paired_feedback.py` | Passed for 18 files. With ordinary import following, both the feature branch and upstream reported the same three errors in `parser/student/train.py`. |
 
-## Reproduction and PR contents
+## Historical reproduction and PR contents
 
 Keep private input and output archives outside the production diff. The
 full-run output archive includes `global-metrics.json`,
