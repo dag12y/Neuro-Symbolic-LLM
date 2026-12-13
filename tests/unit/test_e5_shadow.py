@@ -235,3 +235,163 @@ def test_task_b_default_still_requests_unconstrained_replacement(catalog):
     parser.parse_document(DOC)
     assert len(client.requests) == 2
     assert client.requests[0]["format"] == client.requests[1]["format"]
+
+
+def test_pending_request_cannot_be_resent(catalog, tmp_path):
+    from scripts.e5_evaluation_support import CheckpointClient, InterruptedRequestError
+
+    shadow, client = setup_shadow(catalog, (candidate("missing"), "stop"))
+    state = rejection(shadow)
+    checkpoint = CheckpointClient(client, tmp_path / "E2.json")
+    replay = E5Shadow(
+        backend=OllamaBackend(client=checkpoint),
+        catalog=catalog,
+        config=SemanticParserConfig(model_name="qwen3:8b"),
+    )
+    # The exhausted stub raises after dispatch, leaving an uncertain request.
+    with pytest.raises(ModelGenerationError) as first:
+        replay.replay(state)
+    assert isinstance(first.value.__cause__, StopIteration)
+    assert checkpoint.started.exists()
+    with pytest.raises(ModelGenerationError) as second:
+        replay.replay(state)
+    assert isinstance(second.value.__cause__, InterruptedRequestError)
+    assert len(client.requests) == 2
+
+
+def test_historical_gate(catalog):
+    """Optional local integration check against the original E2 response set."""
+    import os
+    from pathlib import Path
+    from unittest.mock import Mock
+    from zipfile import ZipFile
+
+    from scripts.benchmark_parser_corrections import _file_digest
+    from scripts.e5_evaluation_support import (
+        E2_ARCHIVE_SHA256,
+        RecordingBackend,
+        load_cases,
+    )
+
+    if not os.getenv("E5_BASELINE") or not os.getenv("E5_E2"):
+        pytest.skip("Set E5_BASELINE and E5_E2 to the frozen archives")
+    contract, cases = load_cases(Path(os.environ["E5_BASELINE"]))
+    archive = Path(os.environ["E5_E2"])
+    assert _file_digest(archive) == E2_ARCHIVE_SHA256
+    calls = 0
+    stages = []
+    with ZipFile(archive) as saved:
+        for case in cases:
+            row = json.loads(
+                saved.read(f"shard-{case.shard}/{case.key}-constrained.json")
+            )
+            reason = "length" if row["kind"] == "truncation" else "stop"
+            client = Mock()
+            client.generate.return_value = {
+                "response": row["raw_response"],
+                "done_reason": reason,
+            }
+            backend = RecordingBackend(OllamaBackend(client=client))
+            shadow = E5Shadow(
+                backend=backend,
+                catalog=catalog,
+                config=SemanticParserConfig(model_name=contract["model"]),
+                model_revision=contract["model_revision"],
+            )
+            decision = shadow.replay(case.state)
+            stages.append(decision.terminal)
+            assert row["document_id"] == case.state.document.document_id
+            if decision.terminal == "E1":
+                assert backend.calls == 0
+            else:
+                assert backend.calls == 1
+                assert backend.prompt_sha256 == row["prompt_sha256"]
+            calls += backend.calls
+            if row["kind"] == "accepted":
+                assert (
+                    decision.result.model_dump(mode="json")["extraction"]
+                    == row["validated_result"]["extraction"]
+                )
+            else:
+                assert decision.terminal == row["kind"]
+                if row["kind"] == "validation":
+                    assert decision.unresolved.errors == row["errors"]
+    assert calls == 60
+    assert stages.count("E1") == 5
+    assert stages.count("E2") == 11
+
+
+def test_archive_identity_required(tmp_path):
+    from scripts.e5_evaluation_support import load_cases
+
+    bad = tmp_path / "bad.zip"
+    bad.write_bytes(b"unverified")
+    with pytest.raises(ValueError, match="intact"):
+        load_cases(bad)
+
+
+def test_mock_endpoint_replay_and_identity_guards(catalog, tmp_path, monkeypatch):
+    import sys
+    from zipfile import ZipFile
+
+    from scripts import e5_evaluation_support as support
+    from scripts import evaluate_e5_shadow as runner
+
+    shadow, _ = setup_shadow(catalog, (candidate("missing"), "stop"))
+    case = support.Case(0, 1, rejection(shadow))
+    contract = {
+        "model": "qwen3:8b",
+        "model_revision": "fixture",
+        "semantic_check": "off",
+        "ontology_versions": list(catalog.versions),
+        "ontology_bundle_sha256": runner._file_digest(DEFAULT_BUNDLE_MANIFEST),
+        "config_sha256": runner._file_digest(runner.default_model_config_path()),
+        "generation_settings": {
+            "max_output_tokens": 10000,
+            "num_ctx": 24576,
+            "think": False,
+            "temperature": 0.0,
+            "seed": None,
+        },
+    }
+    archive = tmp_path / "baseline.zip"
+    with ZipFile(archive, "w") as z:
+        for i in range(2):
+            z.writestr(f"gpu-{i}/baseline/run/budget-0.accepted.jsonl", b"")
+    monkeypatch.setattr(runner, "load_cases", lambda path: (contract, [case]))
+    endpoints = {
+        "/api/version": {"version": support.OLLAMA_VERSION},
+        "/api/tags": {"models": [{"name": "qwen3:8b", "digest": "fixture"}]},
+    }
+    monkeypatch.setattr(support, "_endpoint", lambda host, path: endpoints[path])
+    client = Client([(candidate("run"), "stop")])
+    monkeypatch.setitem(
+        sys.modules, "ollama", SimpleNamespace(Client=lambda **kw: client)
+    )
+    output = tmp_path / "shadow"
+
+    def run():
+        return runner.evaluate(archive, output, None, "mock")
+
+    first = run()
+    assert first["decisions"] == {"E2": 1}
+    assert first["recorded_calls"] == 1
+    assert run() == first
+    folder = output / case.key
+    receipt = json.loads((folder / "E2.json").read_text())
+    assert (receipt["input_tokens"], receipt["output_tokens"]) == (11, 7)
+    assert receipt["latency_seconds"] >= 0
+    path = folder / "decision.json"
+    decision = json.loads(path.read_text())
+    runner._save_json(path, decision | {"prompt_sha256": "wrong"})
+    with pytest.raises(ValueError, match="prompt identity"):
+        run()
+    runner._save_json(path, decision)
+    runner._save_json(folder / "E2.json", receipt | {"request_sha256": "wrong"})
+    with pytest.raises(ModelGenerationError) as exc:
+        run()
+    assert "Request identity differs" in str(exc.value.__cause__)
+    endpoints["/api/tags"]["models"][0]["digest"] = "different"
+    with pytest.raises(ValueError, match="digest"):
+        run()
+    assert len(client.requests) == 1
