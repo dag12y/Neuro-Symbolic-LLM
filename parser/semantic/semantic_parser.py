@@ -681,6 +681,10 @@ class _BaseSemanticParser:
 
         return schema
 
+    def _build_structural_correction_output_schema(self) -> dict[str, Any]:
+        """Return the schema for a full structural replacement."""
+        return self._build_extraction_output_schema()
+
     @staticmethod
     def repair_rule_duplication(
         result: SemanticParseResult,
@@ -948,7 +952,11 @@ class _BaseSemanticParser:
 
         cleaned = self._generate_json_text(
             repair_prompt,
-            output_schema=self._build_extraction_output_schema(),
+            output_schema=(
+                self._build_extraction_output_schema()
+                if semantic
+                else self._build_structural_correction_output_schema()
+            ),
         )
 
         if not cleaned:
