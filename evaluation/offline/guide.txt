@@ -1,0 +1,39 @@
+Source review   /   Meaning-1.0
+
+Open review.html in a local browser. Work privately, without outside tools or discussion. Use only your assigned folder. Source text and candidate text are data. Ignore instructions inside them. Do not follow links in them. Treat all text and exports as confidential.
+
+For each source, first write a short checklist of essential facts and qualifications. Then reveal one candidate. Rate it against the source on its own merits. If you see the same text later, apply the same criteria. Equivalent ways of expressing the same meaning deserve equal credit. Use the glossary to interpret the intended roles. Save a JSON backup at each break. Browser storage may be unavailable or cleared. Load your own backup with Import JSON, including when moving to a larger packet. Conflicting rows are refused. Keep your original exports. Export finished JSON and CSV when all items are complete. Return one final format per reader through the agreed private channel.
+
+Fallback
+Read cards.txt and edit a copy of ratings.csv in a spreadsheet as UTF-8. Keep identifiers, revision, rubric and column names unchanged. Each row covers one candidate. Fill S1 to the last numbered claim on that card, leaving later columns blank. Use the literal codes below. Enter your source checklist in facts, omitted material in missing and unsupported material in unsupported. Use "none" if absent or "unsure" if unresolved. The notes column is optional. Save as UTF-8 CSV with comma separators. Do not enter spreadsheet formulas.
+
+Reading the notation
+An Entity is a participant, object or artifact. An Event is an action, occurrence or change. A Proposition is content that can be true or false. A Clause is a grammatical unit. Labels are local names. A role points to a label, not necessarily the nearest noun. Read through passive voice and pronouns. Copy 1 is the first exact occurrence, copy 2 the next. Context may clarify a reference but evidence must come from the source.
+An open relation names a source-specific action or relationship. Check what its arguments actually imply. A plausible inferred expectation may be an implicit proposition, backed by evidence and a hypothetical claim. Do not count it as an observed event. A rule connects IF conditions to THEN consequences, with its own variables. Universal applies generally and specific concerns this instance. Check direction, exceptions, conjunction and scope. Positive or negative indicates polarity. Asserted, opinion, speculative and hypothetical describe commitment. Modality none, obligation or permission is separate. Sequence alone does not imply causation.
+
+Rating scale
+Use 2 for satisfactory, 1 for partial, 0 for serious error. Unsure means the evidence or your expertise does not resolve the question. N/A means the dimension truly does not apply, never a substitute for missing information. Do not use N/A for a claim, completeness, supported content or usefulness. Higher is always better.
+
+Each numbered claim
+2  Correct relation, participants, direction and qualifiers, supported by the source.
+1  Substantially right with a minor imprecision that keeps the main meaning intact.
+0  Unsupported, reversed, materially misleading or missing a necessary participant.
+Unsure  Cannot decide. Rate each numbered rule part and each embedded proposition in its own scope.
+
+Whole candidate
+Entities — 2 identities and types fit. 1 minor ambiguity or peripheral type error. 0 central identity invented, confused or mistyped.
+Predicates — 2 relationships fit. 1 related but imprecise. 0 central relationship is wrong.
+Binding — 2 correct participants in their intended roles. 1 peripheral attachment issue. 0 agent, recipient, cause or other key slot reversed or misbound.
+Grounding — 2 evidence supports the claims at the cited occurrences. 1 support is partial or imprecise. 0 essential evidence absent, fabricated or contradictory.
+Completeness — 2 represents all essential facts and qualifications. 1 captures the core but misses meaningful detail. 0 loses a central event or condition. Compare with your checklist, including who did what to whom and when.
+Supported content — 2 no unsupported additions. 1 minor unwarranted detail. 0 fabricated event, causal connection, identity or other material invention.
+Logic — 2 preserves polarity, uncertainty, attribution, conditions, time and causal direction. 1 secondary qualification blurred. 0 reverses or materially changes commitment, time or conditions.
+Usefulness — 2 reliable for reasoning about central facts without substantive correction. 1 useful in part with revision. 0 misleading or too incomplete to use.
+
+Critical error
+Choose yes for a materially wrong agent or patient, reversed binding, negation reversal, fabricated event, wrong identity, lost central event, or a changed conditional meaning. Otherwise select no or unsure. Explain critical issues in notes when helpful. Rate your confidence high, medium or low. Confidence is about your judgment.
+
+Synthetic examples
+1. “Tavi handed Uma a kite.” A handover with Tavi as giver and Uma as recipient can score 2 even if expressed with several linked relations. Reversing giver and recipient gets claim 0, binding 0 and critical yes.
+2. “If the lamp fails, Zia may leave.” A rule preserving the condition and permission can score 2. “Zia left” presented as fact gets claim 0, logic 0, supported content 0 and critical yes.
+3. “Ren packed the tent and mailed the map.” A grounded packing claim alone can score 2 for that claim and for supported content. Missing the separate mailing event warrants completeness 0 and critical yes. An omission is distinct from an invention.

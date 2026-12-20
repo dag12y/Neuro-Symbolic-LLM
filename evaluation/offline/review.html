@@ -1,0 +1,91 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Source review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5ef;color:#183b39;font:16px/1.5 system-ui}header,main,footer{max-width:1200px;margin:auto;padding:16px 4vw}header,nav,footer{display:flex;gap:10px;flex-wrap:wrap;align-items:center}header{padding-bottom:0}h1{font:normal 30px Georgia;margin:0 auto 0 0}h2{font-size:1.08em;margin:.4em 0}main{display:grid;grid-template-columns:1.1fr 1fr;gap:20px}article,aside,details{background:white;border:1px solid #d3dcd3;border-radius:12px;padding:18px;min-width:0}aside{align-self:start;position:sticky;top:10px;max-height:96vh;overflow:auto}#source{font:21px/1.5 Georgia;color:#223732}p,pre{white-space:pre-wrap;overflow-wrap:anywhere}pre{font:inherit;white-space:pre-wrap}button,select,input,textarea,.upload{border:1px solid #8ba7a2;border-radius:7px;color:inherit;background:white;padding:8px;font:inherit}button,select,summary,.upload{cursor:pointer}button:hover,.upload:hover{background:#edf8ef}button.primary{background:#155949;color:white}button:disabled{opacity:.4}textarea{width:100%;resize:vertical}label{display:block;margin:10px 0}.score{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid #e3eae5}.score span{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}small,#status{font-size:14px;color:#45615b}details{margin-top:10px;padding:10px}footer{position:sticky;bottom:0;background:#f4f5ef;border-top:1px solid #bdcec2}progress{accent-color:#155949}#status{width:100%}#id{font-size:13px;overflow-wrap:anywhere}.bad{outline:2px solid #b04c20}summary{font-weight:bold}#notice{color:#972a09}select{min-width:94px}#entities{font-size:15px}#candidate[hidden]{display:none}@media(max-width:800px){main{display:block}aside{position:static;max-height:none;margin-bottom:12px}footer{position:static}}
+</style>
+<header><h1>Source review</h1><progress id="bar"></progress><span id="progress"></span>
+<nav><button id="backup">Save JSON backup</button><label class="upload">Import JSON<input hidden type="file" id="load" accept=".json"></label></nav>
+<span id="status" role="status"></span></header>
+<main><aside><small id="id"></small><h2>Source</h2><p id="source"></p><p id="context"></p>
+<label>Essential facts and qualifications<textarea id="facts" rows="3"></textarea></label>
+<button class="primary" id="reveal">Review candidate</button>
+<details><summary>Instructions and scoring examples</summary><pre id="guide"></pre></details>
+<details><summary>Glossary</summary><pre id="terms"></pre></details></aside>
+<article><div id="start">List the important facts before reviewing the candidate. Use the guide to check the scoring anchors.</div>
+<div id="candidate" hidden><h2>Entities</h2><p id="entities"></p><p id="rules"></p><h2>Claims</h2>
+<small>2 satisfactory · 1 partial · 0 serious error · Unsure</small><div id="claims"></div>
+<h2>Whole candidate</h2><small>Higher is better. N/A means genuinely inapplicable.</small><div id="scores"></div>
+<label>Missing information (or none)<textarea id="missing"></textarea></label>
+<label>Unsupported information (or none)<textarea id="unsupported"></textarea></label>
+<label>Notes (optional)<textarea id="notes"></textarea></label></div></article></main>
+<footer><button id="prev">Previous</button><button id="next" class="primary">Next</button><button id="first">First unfinished</button><button id="json">Finish JSON</button><button id="csv">Finish CSV</button><span id="notice" role="alert"></span></footer>
+<script type="application/json" id="payload">PACKET_JSON</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), {cards,guide,glossary}=JSON.parse($("payload").textContent);
+$("guide").textContent=guide;$("terms").textContent=glossary.join("\n\n");
+const dims={entities:"Entity identity and type",predicates:"Predicates",binding:"Argument binding",grounding:"Evidence grounding",completeness:"Completeness",supported:"Supported content",logic:"Logic and context",usefulness:"Overall usefulness",critical:"Critical error?",certainty:"Your confidence"};
+const fixed=["document","candidate","revision","rubric"],notes=["facts","missing","unsupported","notes"],marks=["2","1","0","Unsure"];
+const options=k=>k==="critical"?["yes","no","unsure"]:k==="certainty"?["high","medium","low"]:/^S/.test(k)||["completeness","supported","usefulness"].includes(k)?marks:[...marks,"N/A"];
+const keys=c=>[...Object.keys(dims),...notes,...c.claims.map((_,i)=>"S"+(i+1))];
+const fresh=c=>Object.fromEntries([...fixed.map(k=>[k,c[k]]),...keys(c).map(k=>[k,""])]);
+const db="review-"+cards.map(c=>c.candidate+c.revision).join(".");
+let rows=cards.map(fresh),pos=0,dirty=false;
+function merge(input){
+ if(!Array.isArray(input)||!input.length)throw Error("No rows");
+ let seen=new Set(),copy=rows.map(r=>({...r}));
+ for(const row of input){
+ const i=cards.findIndex(c=>c.candidate===row.candidate),c=cards[i];
+ if(!c||seen.has(i)||fixed.some(k=>row[k]!==c[k])||Object.keys(row).some(k=>!Object.hasOwn(copy[i],k)))throw Error("Wrong packet, duplicate or revision");
+ seen.add(i);
+ for(const k of keys(c)){const v=row[k];if(typeof v!=="string"||(v&&!notes.includes(k)&&!options(k).includes(v)))throw Error("Invalid field");
+ if(v&&copy[i][k]&&copy[i][k]!==v)throw Error("Conflict. Save your backup before reconciling.");if(v)copy[i][k]=v;}
+ }rows=copy;
+}
+let blocked=false;
+try{const stored=localStorage.getItem(db);if(stored){const s=JSON.parse(stored);merge(s.rows);pos=s.pos;dirty=true;}}catch{blocked=true}
+function issue(r,i){
+ const key=keys(cards[i]).find(k=>k!=="notes"&&!r[k].trim());
+ if(key)return [key,"Finish all required judgments first."];
+ if(r.critical==="yes"&&r.usefulness==="2")return ["usefulness","A critical error rules out full usefulness."];
+ if(r.supported==="0"&&r.unsupported.trim().toLowerCase()==="none")return ["unsupported","Describe the unsupported information."];
+ if(r.completeness==="0"&&r.missing.trim().toLowerCase()==="none")return ["missing","Describe the missing information."];
+}
+const complete=(r,i)=>!issue(r,i);
+function update(){
+ const n=rows.filter(complete).length;$("progress").textContent=n+" / "+rows.length+" complete";$("bar").max=rows.length;$("bar").value=n;
+ try{if(blocked)throw Error();localStorage.setItem(db,JSON.stringify({rows,pos}));$("status").textContent="Saved in this browser. Keep a separate JSON backup."}
+ catch{$("status").textContent="Browser storage unavailable. Save JSON before closing."}
+}
+function input(k,e){e.value=rows[pos][k];e.oninput=()=>{rows[pos][k]=e.value;dirty=true;e.classList.remove("bad");update()}}
+function score(box,k,t){let l=document.createElement("label"),s=document.createElement("span"),e=document.createElement("select");l.className="score";s.textContent=t;e.id="rate-"+k;e.add(new Option("Choose",""));for(const v of options(k))e.add(new Option(v,v));input(k,e);l.append(s,e);$(box).append(l)}
+function show(i){
+ pos=i;const c=cards[i];$("notice").textContent="";$("id").textContent=(i+1)+" / "+cards.length+" · "+c.document+" · "+c.candidate+" · "+c.rubric;
+ $("source").textContent=c.text;$("context").textContent=c.context;$("entities").textContent=c.entities.join("\n\n")||"None listed";$("rules").textContent=c.rules.join("\n");
+ $("claims").replaceChildren();$("scores").replaceChildren();c.claims.forEach((a,j)=>score("claims","S"+(j+1),"S"+(j+1)+" · "+a));for(const [k,v] of Object.entries(dims))score("scores",k,v);
+ for(const k of notes)input(k,$(k));$("prev").disabled=!i;$("next").disabled=i===rows.length-1;
+ $("candidate").hidden=$("start").hidden=false;$("reveal").hidden=false;$("candidate").hidden=true;
+ if(rows[i].certainty)reveal();update();window.scrollTo(0,0);document.querySelector("aside").scrollTop=0;
+}
+function reveal(){if(!rows[pos].facts.trim()){$("facts").focus();$("notice").textContent="First enter the source facts.";return}
+ $("candidate").hidden=false;$("start").hidden=$("reveal").hidden=true;$("notice").textContent=""}
+$("reveal").onclick=reveal;$("next").onclick=()=>show(pos+1);$("prev").onclick=()=>show(pos-1);
+function missing(){const i=rows.findIndex((r,i)=>!complete(r,i));if(i<0)return false;show(i);reveal();const [k,message]=issue(rows[i],i);const box=$(k)||$("rate-"+k);box.classList.add("bad");box.focus();$("notice").textContent=message;return true}
+$("first").onclick=missing;
+$("load").onchange=async e=>{try{merge(JSON.parse(await e.target.files[0].text()));dirty=true;show(pos);$("notice").textContent="Imported."}catch(err){$("notice").textContent="Import refused. "+err.message}finally{e.target.value=""}};
+function download(type,partial=false){
+ if(!partial&&missing())return;
+ let text=JSON.stringify(rows,null,2);
+ if(type==="csv"){
+ const fields=[...new Set(rows.flatMap(r=>Object.keys(r)))];
+ const quote=v=>'"'+(/^[\s]*[=+@-]/.test(v)?"'":"")+v.replaceAll('"','""')+'"';
+ text=[fields,...rows.map(r=>fields.map(k=>r[k]||""))].map(a=>a.map(quote).join(",")).join("\r\n");
+ }
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:"application/octet-stream"}));a.download=(partial?"progress":"ratings")+"."+type;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);dirty=false;
+}
+$("backup").onclick=()=>download("json",true);$("json").onclick=()=>download("json");$("csv").onclick=()=>download("csv");
+window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=""}};
+show(pos);
+</script></html>
