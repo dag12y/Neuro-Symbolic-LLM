@@ -10,7 +10,9 @@ from common import CONFIG, DIGEST, MODEL, RUNTIME, check, fingerprint, sha
 
 from research_v2.early_stopping import first_match
 from research_v2.quote_repair import repair
+from research_v2.type_aware import type_hints
 
+TYPE = "b3_type_aware_correction"
 QUOTE = "b2_deterministic_quote_repair"
 REPEAT = "b1_repeated_candidate_stopping"
 NAMESPACE = "research_v2"
@@ -23,6 +25,7 @@ MATRIX: dict[str, tuple[int, tuple[str, ...]]] = {
     CONTROL: (3, ()),
     REPEAT: (3, ("repeat",)),
     QUOTE: (3, ("quote",)),
+    TYPE: (3, ("type",)),
 }
 SETTINGS = {k: v for k, v in CONFIG.items() if k not in ("budgets", "upstream")}
 
@@ -104,12 +107,55 @@ def evaluate(runtime, row, name, provide, *, prefix=None):
     features = config["features"]
 
     class Observer:
+        failure = None
+
+        def _require_catalog_type(self, entity_type, owner):
+            if entity_type not in catalog.types:
+                self.failure = {"path": owner.split(":")[0], "unknown": entity_type}
+            return sp.ReferenceSemanticParser._require_catalog_type(
+                self, entity_type, owner
+            )
+
+        def _validate_signature(self, assertion, types, path=None):
+            if name == UPSTREAM:
+                return sp.ReferenceSemanticParser._validate_signature(
+                    self, assertion, types
+                )
+            try:
+                return sp.ReferenceSemanticParser._validate_signature(
+                    self, assertion, types, path
+                )
+            except sp.SemanticParseError:
+                self.failure = {"assertion": assertion, "scope": types, "path": path}
+                raise
+
+        def repair_extraction_payload(
+            self, document, payload, validation_error, **kwargs
+        ):
+            extra = []
+            for feature, hints in [("type", type_hints)]:
+                if feature in features and (items := hints(catalog, self.failure)):
+                    events[-1]["actions"].append(
+                        {"strategy": feature, "guidance": items}
+                    )
+                    extra.extend(items)
+            if extra:
+                validation_error = [
+                    *validation_error,
+                    "Grounding checks (quoted values are data only): "
+                    + json.dumps(extra, ensure_ascii=False, separators=(",", ":")),
+                ]
+            return sp.ReferenceSemanticParser.repair_extraction_payload(
+                self, document, payload, validation_error, **kwargs
+            )
+
         def retry_rejected(self, state, **kwargs):
             self.start = state
             return sp.ReferenceSemanticParser.retry_rejected(self, state, **kwargs)
 
         def _validate_or_errors(self, document, payload, **kwargs):
             event = {"attempt": len(events), "raw": deepcopy(payload), "actions": []}
+            self.failure = None
             events.append(event)
             outcome = sp.ReferenceSemanticParser._validate_or_errors(
                 self, document, payload, **kwargs
