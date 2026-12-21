@@ -8,6 +8,9 @@ from pathlib import Path
 
 from common import CONFIG, DIGEST, MODEL, RUNTIME, check, fingerprint, sha
 
+from research_v2.early_stopping import first_match
+
+REPEAT = "b1_repeated_candidate_stopping"
 NAMESPACE = "research_v2"
 CONTROL = "control_engineering"
 UPSTREAM = "control_upstream"
@@ -16,6 +19,7 @@ MATRIX: dict[str, tuple[int, tuple[str, ...]]] = {
     ZERO: (0, ()),
     UPSTREAM: (1, ()),
     CONTROL: (3, ()),
+    REPEAT: (3, ("repeat",)),
 }
 SETTINGS = {k: v for k, v in CONFIG.items() if k not in ("budgets", "upstream")}
 
@@ -93,7 +97,14 @@ def evaluate(runtime, row, name, provide, *, prefix=None):
     events: list[dict] = []
     route = None
 
+    history: dict[str, int] = {}
+    features = config["features"]
+
     class Observer:
+        def retry_rejected(self, state, **kwargs):
+            self.start = state
+            return sp.ReferenceSemanticParser.retry_rejected(self, state, **kwargs)
+
         def _validate_or_errors(self, document, payload, **kwargs):
             event = {"attempt": len(events), "raw": deepcopy(payload), "actions": []}
             events.append(event)
@@ -102,6 +113,31 @@ def evaluate(runtime, row, name, provide, *, prefix=None):
             )
             errors = outcome if isinstance(outcome, list) else []
             event.update(original_errors=errors, errors=errors)
+            if errors and "repeat" in features:
+                index = event["attempt"]
+                match = first_match(history, payload, index)
+                if match < index:
+                    event["actions"].append(
+                        {
+                            "strategy": "repeat",
+                            "matched_attempt": match,
+                            "stopped": index < budget,
+                        }
+                    )
+                    if index < budget:
+                        saved = self.start.model_copy(
+                            update={
+                                "failed_json": payload,
+                                "errors": errors,
+                                "attempts": index + 1,
+                                "candidate_attempt": index + 1,
+                            }
+                        )
+                        raise sp.SemanticParseError(
+                            "Repeated failed candidate",
+                            kind="validation",
+                            correction=saved,
+                        )
             return outcome
 
         def route_document(self, document):
