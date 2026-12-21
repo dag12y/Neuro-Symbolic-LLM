@@ -1,7 +1,12 @@
+import sys
+
 import pytest
 from common import ROOT
 from research_v2.framework import production
 from research_v2.pins import extract
+
+# Pytest adds the repository root, whose metrics package shadows the evaluation module.
+sys.path.insert(0, str(ROOT))
 
 
 @pytest.fixture(scope="session")

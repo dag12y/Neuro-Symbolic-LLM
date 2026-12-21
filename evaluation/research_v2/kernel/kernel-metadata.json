@@ -1,0 +1,19 @@
+{
+ "id": "dagmyibabe/qwen3-8b-correction-research-v2",
+ "title": "Qwen3 8B Correction Research V2",
+ "code_file": "correction_research.ipynb",
+ "kernel_type": "notebook",
+ "language": "python",
+ "is_private": true,
+ "enable_gpu": true,
+ "enable_internet": true,
+ "enable_tpu": false,
+ "machine_shape": "NvidiaTeslaT4",
+ "docker_image": "gcr.io/kaggle-private-byod/python@sha256:fc720c15545eb096a510e1f085b17fc118387a007599424d953a4f327b71cacf",
+ "dataset_sources": [
+  "dagmyibabe/qwen3-8b-correction-research-v2-inputs"
+ ],
+ "kernel_sources": [],
+ "competition_sources": [],
+ "model_sources": []
+}
