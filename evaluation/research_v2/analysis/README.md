@@ -18,3 +18,7 @@ The default destination is .local/research_v2/phase5/final. Use --name replicati
 - feedback.csv links hints to the following request. repeat_events.csv distinguishes effective terminations from repeats at the cap. quote_diagnostics.csv counts diagnosed spans per attempted check. Raw flags describe multiset changes, including additions or deletions. Matched flags require unique anchors and unchanged predicate, relation and bindings. A possible duplicate has repeated predicate, relation and ordered bindings, even if qualifiers differ.
 - conditional_replays.csv uses only known documents per row. Its costs are correction-only. Paired columns for budget one compare to C1. Every request must match the actual recorded occurrence. Unknown continuations stay unknown. Additional comparisons and bootstrap intervals are exploratory.
 - Repeated runs record their own Git and environment metadata. The numerical reconstruction and sampling seed are deterministic. PNG rendering can depend on local fonts and librsvg.
+
+## Portable review copy
+
+From the same directory and environment, run `python -m research_v2.analysis.reader` after analysis to create phase5/final.html with the installed markdown-it-py. Supply the same --name for a named run. Open the resulting file locally. It embeds only the five aggregate documents and the twelve SVG charts. The original manifest is checked for each included file. No casebook, source records, annotations, scripts or external resources are needed.
