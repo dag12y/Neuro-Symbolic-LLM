@@ -32,7 +32,7 @@ def inference(rows, seed=6190322, reps=20000):
     groups: dict = defaultdict(lambda: defaultdict(list))
     for row in rows:
         groups[row["genre"]][row["family"]].append(row)
-    keys = ("gain", "calls_saved", "tokens_saved", "seconds_saved")
+    keys: tuple[str, ...] = ("gain", "calls_saved", "tokens_saved", "seconds_saved")
     keys = tuple(k for k in keys if all(r[k] is not None for r in rows))
     rng = np.random.default_rng(seed)
     sampled = np.zeros((reps, len(keys)))
@@ -97,6 +97,7 @@ def logical(folder, result):
     entry["changed"] = flags(result["events"])
     entry["simultaneous_features"] = sorted({a["strategy"] for a in actions})
     entry["repeat_type"] = ["adjacent" if i - j == 1 else "cycle" for i, j in effective]
+    entry["correction_receipts"] = [x["receipt"] for x in result["calls"][2:]]
     return entry
 
 
@@ -222,6 +223,28 @@ def export(out, records, docs, mode, full):
             }
         )
     table(out / "pairs.csv", pairs)
+    stop_review = []
+    for i in ordered:
+        a, b = (records[i][0][k] for k in ARMS)
+        if b["stopped"]:
+            n = b["correction_calls"]
+            same = b["correction_receipts"] == a["correction_receipts"][:n]
+            stop_review.append(
+                {
+                    "id": a["document_id"],
+                    "depth": n,
+                    "matched_prefix": same,
+                    "c2_followup": a["correction_calls"] - n if same else None,
+                    "c2_passed": a["accepted"],
+                }
+            )
+    table(out / "early_stops.csv", stop_review)
+    results["repeat_matched_continuations"] = sum(
+        x["matched_prefix"] for x in stop_review
+    )
+    results["matched_stops_with_c2_recovery"] = sum(
+        x["matched_prefix"] and x["c2_passed"] for x in stop_review
+    )
     results["transitions"] = Counter(x["transition"] for x in pairs)
     results["genres"] = {
         g: {
@@ -246,6 +269,12 @@ def export(out, records, docs, mode, full):
             k: total(x[k] for x in pairs)
             for k in ["calls_saved", "tokens_saved", "seconds_saved"]
         }
+        results["mean_savings"] = {
+            k: ratio(v, len(pairs)) for k, v in results["savings"].items()
+        }
+        results["acceptance_delta_pp"] = results["independence_sensitivity"][3][
+            "delta_pp"
+        ]
         if mode == "gpu":
             comparison(out, results)
     write(out / "summary.json", results)
@@ -255,6 +284,9 @@ def comparison(out, r):
     p = r["independence_sensitivity"][3]
     x, y = (r["views"][k] for k in ARMS)
     diff = r["savings"]
+    direction = (
+        "higher" if p["delta_pp"] > 0 else "lower" if p["delta_pp"] < 0 else "equal"
+    )
     text = f"""# Structural results for the frozen comparison
 
 | Measure | Development (100) | Held out (550) |
@@ -269,12 +301,14 @@ def comparison(out, r):
 | Correction tokens saved | 437764 | {diff['tokens_saved']} |
 | Accepted raw reductions | 6 / 6 | {x['accepted_reduction']} / {y['accepted_reduction']} |
 
-Cluster sign-test p = {r['comparison']['p_cluster']}. Intervals for paired acceptance fractions and per-sentence savings are in summary.json. Development results are descriptive and separate. Positive changes denote improved structural acceptance or lower cost. Meaning preservation remains unknown.
+B5 acceptance was {direction} relative to C2. The difference in measured gains between held-out and development sets is {p['delta_pp']-4:+.2f} percentage points. This is a descriptive comparison across differently sampled sources.
+
+Family sign-flip p = {r['comparison']['p_cluster']}. Intervals for paired acceptance fractions and per-sentence savings are in summary.json. Development results are descriptive and separate. Positive changes denote improved structural acceptance or lower cost. Meaning preservation remains unknown.
 
 Development C2 and B5 failures by quote, type, role, reference, arity, empty and unsupported were 12/7/5/4/3/2/1 and 10/9/2/4/2/2/1. Held-out diagnostic labels can overlap.
 
-C2 failures {x['failures']}
+C2 failures {dict(x['failures'])}
 
-B5 failures {y['failures']}
+B5 failures {dict(y['failures'])}
 """
     (out / "comparison.md").write_text(text)
