@@ -85,3 +85,57 @@ def test_unrelated(runtime, example):
         capture(runtime, row, TYPE, *args)[1]
         == capture(runtime, row, CONTROL, *args)[1]
     )
+
+
+def test_role(runtime, example):
+    from research_v2.framework import ROLE
+
+    row, route, good = example
+    raw = mismatch(good)
+    raw["assertions"][0]["arguments"][0]["role"] = "actor"
+    res, req = capture(runtime, row, ROLE, route, raw, good)
+    base, clean = capture(runtime, row, CONTROL, route, raw, good)
+    assert capture(runtime, row, TYPE, route, raw, good)[1] == clean
+    assert (
+        req[2]["prompt"].split("\nGrounding checks")[0]
+        == clean[2]["prompt"].split("\n\nPrevious JSON")[0]
+    )
+    assert req[2]["prompt"].endswith(json.dumps(raw, indent=2))
+    assert (
+        req[2]["format"] == clean[2]["format"] and res["accepted"] == base["accepted"]
+    )
+    hint = res["events"][0]["actions"][0]["guidance"][0]
+    assert (
+        hint["invalid"] == ["actor"]
+        and hint["missing"] == ["event_id"]
+        and hint["arity"] == 1
+    )
+    assert hint["allowed"] == {"event_id": ["Event"]} and not hint["optional"]
+    raw = mismatch(good)
+    assert (
+        capture(runtime, row, ROLE, route, raw, good)[1]
+        == capture(runtime, row, CONTROL, route, raw, good)[1]
+    )
+
+
+def test_arity_and_order(runtime):
+    from research_v2.role_aware import role_hints
+
+    for names in [
+        [],
+        ["actor"],
+        ["actor", "action"],
+        ["action", "actor", "actor", "bad"],
+    ]:
+        a = Item(predicate="Agent", arguments=[Item(role=r) for r in names])
+        hint = role_hints(
+            runtime[2], {"path": "rules[1].consequents[0]", "assertion": a}
+        )[0]
+        assert hint["path"] == "rules[1].consequents[0].arguments"
+        assert hint["supplied"] == names and hint["required_in_order"] == [
+            "action",
+            "actor",
+        ]
+        assert hint["arity"] == 2
+        if len(names) > 2:
+            assert hint["duplicated"] == ["actor"] and hint["invalid"] == ["bad"]

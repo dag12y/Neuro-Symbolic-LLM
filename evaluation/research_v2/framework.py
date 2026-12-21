@@ -10,8 +10,10 @@ from common import CONFIG, DIGEST, MODEL, RUNTIME, check, fingerprint, sha
 
 from research_v2.early_stopping import first_match
 from research_v2.quote_repair import repair
+from research_v2.role_aware import role_hints
 from research_v2.type_aware import type_hints
 
+ROLE = "b4_role_aware_correction"
 TYPE = "b3_type_aware_correction"
 QUOTE = "b2_deterministic_quote_repair"
 REPEAT = "b1_repeated_candidate_stopping"
@@ -26,6 +28,7 @@ MATRIX: dict[str, tuple[int, tuple[str, ...]]] = {
     REPEAT: (3, ("repeat",)),
     QUOTE: (3, ("quote",)),
     TYPE: (3, ("type",)),
+    ROLE: (3, ("role",)),
 }
 SETTINGS = {k: v for k, v in CONFIG.items() if k not in ("budgets", "upstream")}
 
@@ -133,7 +136,7 @@ def evaluate(runtime, row, name, provide, *, prefix=None):
             self, document, payload, validation_error, **kwargs
         ):
             extra = []
-            for feature, hints in [("type", type_hints)]:
+            for feature, hints in [("type", type_hints), ("role", role_hints)]:
                 if feature in features and (items := hints(catalog, self.failure)):
                     events[-1]["actions"].append(
                         {"strategy": feature, "guidance": items}
