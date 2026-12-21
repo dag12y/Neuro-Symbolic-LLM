@@ -9,7 +9,9 @@ from pathlib import Path
 from common import CONFIG, DIGEST, MODEL, RUNTIME, check, fingerprint, sha
 
 from research_v2.early_stopping import first_match
+from research_v2.quote_repair import repair
 
+QUOTE = "b2_deterministic_quote_repair"
 REPEAT = "b1_repeated_candidate_stopping"
 NAMESPACE = "research_v2"
 CONTROL = "control_engineering"
@@ -20,6 +22,7 @@ MATRIX: dict[str, tuple[int, tuple[str, ...]]] = {
     UPSTREAM: (1, ()),
     CONTROL: (3, ()),
     REPEAT: (3, ("repeat",)),
+    QUOTE: (3, ("quote",)),
 }
 SETTINGS = {k: v for k, v in CONFIG.items() if k not in ("budgets", "upstream")}
 
@@ -113,6 +116,23 @@ def evaluate(runtime, row, name, provide, *, prefix=None):
             )
             errors = outcome if isinstance(outcome, list) else []
             event.update(original_errors=errors, errors=errors)
+            if (
+                errors
+                and "quote" in features
+                and any("occurrence" in e for e in errors)
+            ):
+                patched, edits = repair(payload, document.source_text, errors)
+                action = {"strategy": "quote", "edits": edits, "resolved": False}
+                event["actions"].append(action)
+                if edits:
+                    # Only the parser-local decode changes. Retain the immutable raw receipt.
+                    payload.update(patched)
+                    outcome = sp.ReferenceSemanticParser._validate_or_errors(
+                        self, document, payload, **kwargs
+                    )
+                    errors = outcome if isinstance(outcome, list) else []
+                    event.update(candidate=patched, errors=errors)
+                    action["resolved"] = not errors
             if errors and "repeat" in features:
                 index = event["attempt"]
                 match = first_match(history, payload, index)
