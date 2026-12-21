@@ -4,7 +4,6 @@ import argparse
 import csv
 import json
 import shutil
-import sys
 import threading
 import time
 import traceback
@@ -29,6 +28,7 @@ from common import (
     write,
 )
 
+from research_v2.environment import prepare
 from research_v2.framework import MATRIX, SETTINGS, configure
 from research_v2.report import merge
 from research_v2.workers import execute
@@ -104,29 +104,9 @@ def activity(out, windows):
 
 
 def gpu_setup(out, servers, stop):
-    inventory = launch.capture(
-        "nvidia-smi",
-        "--query-gpu=index,name,uuid,memory.total,memory.free,driver_version",
-        "--format=csv,noheader",
-    )
-    check(
-        len(inventory.splitlines()) == 2 and inventory.count("Tesla T4") == 2,
-        "Requires two T4s",
-    )
-    print(inventory, flush=True)
-    versions = launch.install()
-    placement = [launch.load(i, servers) for i in (0, 1)]
     folder = out / ("samples-" + str(time.time_ns()))
     folder.mkdir()
-    write(
-        folder / "environment.json",
-        {
-            "python": sys.version,
-            "devices": inventory,
-            "versions": versions,
-            "placement": placement,
-        },
-    )
+    prepare(folder, servers)
     write(folder / "model.json", endpoint(HOSTS[0], "show", {"model": MODEL}))
     launch.OUT = folder
     thread = threading.Thread(target=launch.sample, args=(stop,), daemon=True)

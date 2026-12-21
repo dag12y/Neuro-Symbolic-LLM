@@ -5,15 +5,17 @@ import json
 from collections import Counter
 
 from common import check, fingerprint, write
-from scipy.stats import beta, binomtest
 
-from metrics import categories, costs, total
+from metrics import categories, costs, ratio, total
 from research_v2.framework import CONTROL, MATRIX, UPSTREAM, counts
 from research_v2.journal import open_record
 from research_v2.workers import address, verify_document
 
 
 def paired(base, arm, family=5):
+    # The GPU coordinator checks the statistics environment before importing SciPy.
+    from scipy.stats import beta, binomtest
+
     check(len(base) == len(arm) > 0, "Missing pairs")
     n = len(base)
     b = sum(x and not y for x, y in zip(base, arm, strict=True))
@@ -91,10 +93,10 @@ def summarize(r, folder):
 
     status = "accepted"
     if not accepted:
-        status = {1: "routing", 2: "initial"}.get(len(calls), "correction")
+        status = calls[-1]["index_phase"]
         if r["truncated"]:
             status += "_truncation"
-        elif len(events) != len(calls) - 1:
+        elif status == "routing" or not events or len(events) != len(calls) - 1:
             status += "_malformed"
         else:
             status = category(events[-1]["errors"])
@@ -118,6 +120,7 @@ def summarize(r, folder):
             else status
         ),
         "terminal": status,
+        "rejection_reason": r["error"],
         "repeats": len(attempts) - len(set(attempts)),
         "stopped": int(any(a.get("stopped") for a in actions)),
         "quote_checked": activated("quote"),
@@ -161,19 +164,15 @@ def stats(name, s):
         accepted_reduction=sum(bool(d["content_loss"]) and d["accepted"] for d in s),
     )
     for metric in ["total_tokens", "inference_seconds", "total_calls"]:
-        for label in ["accepted", "rescued"]:
-            key = (
-                metric
-                if label == "accepted"
-                else (
-                    "correction_calls"
-                    if metric == "total_calls"
-                    else "correction_" + metric
-                )
-            )
-            t[metric + "_per_" + label] = (
-                t[key] / t[label] if t[label] and t[key] is not None else None
-            )
+        t[metric + "_per_accepted"] = ratio(t[metric], t["accepted"])
+    for key in [
+        "correction_calls",
+        "correction_total_tokens",
+        "correction_inference_seconds",
+    ]:
+        t["all_" + key + "_per_rescue"] = ratio(t[key], t["rescued"])
+        successful = total(d[key] for d in s if d["rescued"])
+        t["successful_" + key + "_per_rescue"] = ratio(successful, t["rescued"])
     return t
 
 
@@ -214,7 +213,9 @@ def compare(groups):
             {
                 "configuration": name,
                 **p,
-                "calls_saved": sum(x["correction_calls"] for x in base)
+                "logical_correction_calls_saved": sum(
+                    x["correction_calls"] for x in base
+                )
                 - sum(x["correction_calls"] for x in group),
                 "changed_accepted": changed,
                 "unchanged_accepted": p["both_accepted"] - changed,
@@ -224,6 +225,14 @@ def compare(groups):
     if sum(r["interval_family"] == 5 for r in rows) == 5:
         holm([r for r in rows if r["interval_family"] == 5])
     return rows, diffs
+
+
+def statistical_note(comparisons):
+    if sum(r["p_holm"] is not None for r in comparisons) == 5:
+        return "Five paired engineering contrasts use Holm adjustment and simultaneous conservative 95% bounds. Other comparisons are descriptive."
+    if comparisons:
+        return "Descriptive comparisons only. The planned five contrasts are incomplete, so no Holm adjustment was applied."
+    return "No paired comparisons were available. No Holm adjustment was applied."
 
 
 def merge(rows, out, key, elapsed):
@@ -327,7 +336,11 @@ def merge(rows, out, key, elapsed):
                 for (a, b, c), v in transitions.items()
             ],
         )
-        header.update(configurations=summary, comparisons=comparisons)
+        header.update(
+            configurations=summary,
+            comparisons=comparisons,
+            statistical_note=statistical_note(comparisons),
+        )
         if secondary:
             table(
                 out / "secondary_prefixes.csv",
@@ -340,12 +353,23 @@ def merge(rows, out, key, elapsed):
                     [d["accepted"] for d in secondary["engineering_prefix_1"]],
                     1,
                 )
+        sample_note = (
+            "The primary sample reuses historical development documents. This stage has no independent held-out evaluation."
+            if out.name == "primary"
+            else "This stage is reported separately from the primary development sample."
+        )
         lines = [
             "# Structural outcomes · "
             + key["mode"]
             + (" · complete" if final else " · INCOMPLETE"),
             "",
-            "Shared engineering initial responses. Upstream has its native correction schema. Semantic quality is unmeasured. Costs reconstruct logical work. Physical costs include requests on incomplete documents.",
+            "Routing and initial extraction responses are shared from engineering. When included, upstream uses its native correction implementation and schema. Only SourceQuote.description wording differs in the initial schema. This measures conditional correction effectiveness and cannot estimate independent upstream extraction performance.",
+            "Where available, the secondary one- and two-correction views replay verified engineering prefixes. Generation is unseeded even at temperature zero. Independent reruns may differ.",
+            sample_note,
+            "Structural acceptance does not establish semantic quality.",
+            "",
+            "Configuration totals reconstruct standalone logical work including shared calls. Per accepted costs include routing and extraction. `all_correction_*_per_rescue` includes correction costs on unresolved documents. `successful_correction_*_per_rescue` includes only rescued trajectories. Both divide by rescued documents.",
+            "physical_cost.csv counts each persisted generation once, including partial work. Shared calls reuse existing receipts. logical_correction_calls_saved measures the difference from control_engineering. B1 early stopping can reduce standalone work. It cannot save physical calls already required by C2 when both run together.",
             "",
             f"{n} sources, {logical} completed logical calls and {len(physical)} physical calls.",
             "",
@@ -360,7 +384,7 @@ def merge(rows, out, key, elapsed):
         )
         lines += [
             "",
-            "Five paired engineering contrasts use Holm adjustment and simultaneous conservative 95% bounds. Other comparisons are descriptive. See paired_comparisons.csv and summary.json.",
+            header["statistical_note"],
         ]
         (out / "report.md").write_text("\n".join(lines) + "\n")
     write(out / "summary.json", header)

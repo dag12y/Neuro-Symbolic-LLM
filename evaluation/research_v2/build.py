@@ -19,7 +19,7 @@ SLUG = NAME.split("/")[0] + "/qwen3-8b-correction-research-v2"
 DIR = ROOT / "research_v2"
 KERNEL = DIR / "kernel"
 BUNDLE = "correction-research-v2.zip.bin"
-MODULES = "__init__ framework early_stopping quote_repair type_aware role_aware journal workers report execute".split()
+MODULES = "__init__ framework early_stopping quote_repair type_aware role_aware journal workers report environment execute".split()
 
 
 def heldout(rows, development):
@@ -137,6 +137,8 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+if sys.version_info < (3, 12):
+    raise RuntimeError("Expected Python 3.12 or later")
 INCLUDE_HELDOUT = False
 # Optional path to a private snapshot with the same execution identity.
 RESUME_ZIP = None

@@ -1,5 +1,7 @@
 """Validate the private distribution and reconcile the completed synthetic record set."""
 
+import csv
+import io
 import json
 import re
 from zipfile import ZipFile
@@ -103,7 +105,25 @@ def inspect(dest):
             and {(r["document_id"], r["configuration"]) for r in outcomes} == expected,
             "Pair inventory",
         )
+        prefixes = list(
+            csv.DictReader(
+                io.StringIO(z.read("primary/secondary_prefixes.csv").decode())
+            )
+        )
+        check(
+            len(prefixes) == 200
+            and {(r["document_id"], r["configuration"]) for r in prefixes}
+            == {(d, f"engineering_prefix_{i}") for d in sources for i in (1, 2)},
+            "Prefix inventory",
+        )
         summary = json.loads(z.read("primary/summary.json"))
+        check(
+            sum(r["p_holm"] is not None for r in summary["comparisons"]) == 5
+            and all(
+                s["accepted"] + s["rejected"] == 100 for s in summary["configurations"]
+            ),
+            "Comparison family or document totals",
+        )
         check(
             summary["mode"] == "mock" and summary["complete"], "Expected mock results"
         )
