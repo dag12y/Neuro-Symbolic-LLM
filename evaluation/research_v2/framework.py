@@ -13,6 +13,7 @@ from research_v2.quote_repair import repair
 from research_v2.role_aware import role_hints
 from research_v2.type_aware import type_hints
 
+COMBINED = "b5_combined_correction"
 ROLE = "b4_role_aware_correction"
 TYPE = "b3_type_aware_correction"
 QUOTE = "b2_deterministic_quote_repair"
@@ -29,6 +30,7 @@ MATRIX: dict[str, tuple[int, tuple[str, ...]]] = {
     QUOTE: (3, ("quote",)),
     TYPE: (3, ("type",)),
     ROLE: (3, ("role",)),
+    COMBINED: (3, ("quote", "repeat", "type", "role")),
 }
 SETTINGS = {k: v for k, v in CONFIG.items() if k not in ("budgets", "upstream")}
 
