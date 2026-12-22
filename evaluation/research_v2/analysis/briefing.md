@@ -1,3 +1,5 @@
+> Historical snapshot before held-out inference. See the [completed study](../../publication/RESULTS.md) for current findings.
+
 # Five slides for research discussion
 
 ## 1 · Why correction matters

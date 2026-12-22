@@ -1,4 +1,12 @@
-# Paired Qwen3 8B structural evaluation
+# Teacher correction research
+
+**Completed studies** · [Held-out results](publication/RESULTS.md) · [Research report](publication/research-report.md) · [Reproduction](publication/README.md)
+
+The [eight-arm development experiment](research_v2/README.md) used 100 EWT sentences. The [locally frozen protocol](heldout_v1/PROTOCOL.md) compared only clean engineering and combined correction on 550 held-out sentences. See [implementation](research_v2/framework.py) and [paired execution](heldout_v1/README.md). The research harness extracts the pinned engineering parser. Experimental strategies remain separate from the engineering contribution.
+
+## Earlier six-arm benchmark
+
+The instructions below describe the earlier benchmark. Its short identifiers have different meanings from the development matrix above. Use a separate private workspace for any historical reproduction.
 
 Run from this directory using the engineering development Python with PyTorch,
 Transformers, Pydantic and PyYAML. Keep data, logs and results under `.local/`.
@@ -13,7 +21,7 @@ The first command exports the two exact parser subsets and the English Web
 Treebank sample into one private bundle and binds its SHA-256 to the notebook.
 The second uses synthetic responses with the two isolated production parsers.
 It does not load weights. The 100 source records at 515fe6b have no additional
-context or annotations. The sample is from UD English EWT, CC BY-SA 4.0.
+context or annotations. The UD English EWT database and annotations use CC BY-SA 4.0. Underlying texts have separate rights.
 Attribution, sampling metadata and the license travel with the sample.
 
 ## Design

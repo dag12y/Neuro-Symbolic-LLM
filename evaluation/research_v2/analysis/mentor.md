@@ -1,3 +1,5 @@
+> Historical snapshot before held-out inference. See the [completed study](../../publication/RESULTS.md) for current findings.
+
 # Teacher correction · Research V2
 
 **Recommendation.** Carry the combined strategy into a preregistered held-out study. Keep production unchanged. We found more structurally valid documents and lower logical cost on a development sample. The acceptance difference is uncertain and semantic correctness remains unmeasured.

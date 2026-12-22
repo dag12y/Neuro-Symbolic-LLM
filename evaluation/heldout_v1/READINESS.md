@@ -1,3 +1,5 @@
+> Historical snapshot before held-out inference. See the [completed study](../publication/RESULTS.md) for current findings.
+
 # Pre-execution review · frozen paired correction study
 
 **Recommendation — two separately approved, predefined shards of 275 sentences each.** One 550-record session is possible under central assumptions, with too little reserve for variation in model output length. The 550-record sample and analysis plan remain fixed. This is a local preparation report. No held-out acceptance results exist.

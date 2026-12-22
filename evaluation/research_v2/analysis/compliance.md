@@ -1,3 +1,5 @@
+> Historical snapshot before held-out inference. See the [completed study](../../publication/RESULTS.md) for current findings.
+
 # Mentor request map · engineering and research boundaries
 
 Authority is the original new_comment.log. Engineering dispositions refer to the frozen dd1e550 implementation and its engineering review. This offline study verifies only behavior reached by the recorded calls. Production rejection replay is separate from replaying model receipts.

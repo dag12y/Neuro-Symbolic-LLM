@@ -1,10 +1,12 @@
+> Historical snapshot before held-out inference. See the [completed study](../../publication/RESULTS.md) for current findings.
+
 # Teacher correction on 100 English Web Treebank documents
 
 Research V2 · Offline reconstruction of research_v2-27e90f8da1640f44480e
 
 **Decision.** Keep combined correction as the lead candidate for replication. It accepted 70 documents against 66 for clean engineering, using 36 fewer correction calls and 437,764 fewer tokens. The paired difference rests on just six documents, including one regression. Early stopping supplied most of the efficiency benefit. Type and role feedback each contributed distinct successes. Quote repair made no edit. There is insufficient evidence to change production defaults or claim better meaning preservation.
 
-![Cost and acceptance](figures/05_tradeoff.png)
+![Cost and acceptance](figures/05_tradeoff.svg)
 
 ## Study design and hypotheses
 
@@ -104,7 +106,7 @@ One incremental acceptance involved net assertion removal. Conversely, the regre
 
 ## Genre and complexity
 
-![Genre comparison](figures/10_genres.png)
+![Genre comparison](figures/10_genres.svg)
 
 C2 to B5 counts out of 20 were 15→15 answers, 12→12 email (one gain and one loss), 9→10 newsgroup, 17→19 reviews and 13→14 weblog. The shorter half passed 39 vs 31 for longer sources under B5, compared with 37 vs 29 under C2. Shorter serialized initial candidates contributed three net gains, longer one. Above three initial assertions, B5 passed 20/36 vs C2 18/36. At most three yielded 50/64 vs 48/64. Sources above three entities had 31/50 vs 29/50. No status difference appeared on seven rule-bearing candidates or thirteen with multiple initial diagnostics. No initial implicit proposition variation was available under the recorded definition. These correlated, median-split summaries are descriptive. Selection from 20 documents per genre precludes strong subgroup claims.
 

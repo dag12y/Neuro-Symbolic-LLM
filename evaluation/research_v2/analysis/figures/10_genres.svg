@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="680" viewBox="0 0 1120 680" font-family="DejaVu Sans, sans-serif">
+<rect x="0" y="0" width="1120" height="680" rx="4" fill="white"/>
+<rect x="40" y="28" width="6" height="75" rx="1" fill="#007668"/>
+<text x="64" y="59" font-size="32" fill="#17324a" text-anchor="start" font-weight="700">Structural acceptance by genre</text>
+<text x="64" y="97" font-size="19" fill="#475e72" text-anchor="start" font-weight="400">Accepted documents out of 20 per column</text>
+<text x="392.4" y="157" font-size="17" fill="#17324a" text-anchor="middle" font-weight="700">Answers</text>
+<text x="545.2" y="157" font-size="17" fill="#17324a" text-anchor="middle" font-weight="700">Email</text>
+<text x="698.0" y="157" font-size="17" fill="#17324a" text-anchor="middle" font-weight="700">Newsgroup</text>
+<text x="850.8000000000001" y="157" font-size="17" fill="#17324a" text-anchor="middle" font-weight="700">Reviews</text>
+<text x="1003.6" y="157" font-size="17" fill="#17324a" text-anchor="middle" font-weight="700">Weblog</text>
+<text x="40" y="204.5625" font-size="18" fill="#475e72" text-anchor="start" font-weight="700">C0  No correction</text>
+<rect x="316.0" y="174.0" width="147.8" height="46.125" rx="4" fill="#b9d7e9"/>
+<text x="390.4" y="204.5625" font-size="21" fill="#17324a" text-anchor="middle" font-weight="700">7</text>
+<rect x="468.8" y="174.0" width="147.8" height="46.125" rx="4" fill="#b9d7e9"/>
+<text x="543.2" y="204.5625" font-size="21" fill="#17324a" text-anchor="middle" font-weight="700">7</text>
+<rect x="621.6" y="174.0" width="147.8" height="46.125" rx="4" fill="#dfebf5"/>
+<text x="696.0" y="204.5625" font-size="21" fill="#17324a" text-anchor="middle" font-weight="700">3</text>
+<rect x="774.4000000000001" y="174.0" width="147.8" height="46.125" rx="4" fill="#b9d7e9"/>
+<text x="848.8000000000001" y="204.5625" font-size="21" fill="#17324a" text-anchor="middle" font-weight="700">13</text>
+<rect x="927.2" y="174.0" width="147.8" height="46.125" rx="4" fill="#dfebf5"/>
+<text x="1001.6" y="204.5625" font-size="21" fill="#17324a" text-anchor="middle" font-weight="700">5</text>
+<text x="40" y="255.6875" font-size="18" fill="#475e72" text-anchor="start" font-weight="700">C1  Upstream</text>
+<rect x="316.0" y="225.125" width="147.8" height="46.125" rx="4" fill="#b9d7e9"/>
+<text x="390.4" y="255.6875" font-size="21" fill="#17324a" text-anchor="middle" font-weight="700">13</text>
+<rect x="468.8" y="225.125" width="147.8" height="46.125" rx="4" fill="#b9d7e9"/>
+<text x="543.2" y="255.6875" font-size="21" fill="#17324a" text-anchor="middle" font-weight="700">9</text>
+<rect x="621.6" y="225.125" width="147.8" height="46.125" rx="4" fill="#b9d7e9"/>
+<text x="696.0" y="255.6875" font-size="21" fill="#17324a" text-anchor="middle" font-weight="700">8</text>
+<rect x="774.4000000000001" y="225.125" width="147.8" height="46.125" rx="4" fill="#475e72"/>
+<text x="848.8000000000001" y="255.6875" font-size="21" fill="white" text-anchor="middle" font-weight="700">17</text>
+<rect x="927.2" y="225.125" width="147.8" height="46.125" rx="4" fill="#b9d7e9"/>
+<text x="1001.6" y="255.6875" font-size="21" fill="#17324a" text-anchor="middle" font-weight="700">11</text>
+<text x="40" y="306.8125" font-size="18" fill="#475e72" text-anchor="start" font-weight="700">C2  Engineering</text>
+<rect x="316.0" y="276.25" width="147.8" height="46.125" rx="4" fill="#475e72"/>
+<text x="390.4" y="306.8125" font-size="21" fill="white" text-anchor="middle" font-weight="700">15</text>
+<rect x="468.8" y="276.25" width="147.8" height="46.125" rx="4" fill="#b9d7e9"/>
+<text x="543.2" y="306.8125" font-size="21" fill="#17324a" text-anchor="middle" font-weight="700">12</text>
+<rect x="621.6" y="276.25" width="147.8" height="46.125" rx="4" fill="#b9d7e9"/>
+<text x="696.0" y="306.8125" font-size="21" fill="#17324a" text-anchor="middle" font-weight="700">9</text>
+<rect x="774.4000000000001" y="276.25" width="147.8" height="46.125" rx="4" fill="#475e72"/>
+<text x="848.8000000000001" y="306.8125" font-size="21" fill="white" text-anchor="middle" font-weight="700">17</text>
+<rect x="927.2" y="276.25" width="147.8" height="46.125" rx="4" fill="#b9d7e9"/>
+<text x="1001.6" y="306.8125" font-size="21" fill="#17324a" text-anchor="middle" font-weight="700">13</text>
+<text x="40" y="357.9375" font-size="18" fill="#3366bb" text-anchor="start" font-weight="700">B1  Stop on repeat</text>
+<rect x="316.0" y="327.375" width="147.8" height="46.125" rx="4" fill="#3366bb"/>
+<text x="390.4" y="357.9375" font-size="21" fill="white" text-anchor="middle" font-weight="700">15</text>
+<rect x="468.8" y="327.375" width="147.8" height="46.125" rx="4" fill="#b9d7e9"/>
+<text x="543.2" y="357.9375" font-size="21" fill="#17324a" text-anchor="middle" font-weight="700">12</text>
+<rect x="621.6" y="327.375" width="147.8" height="46.125" rx="4" fill="#b9d7e9"/>
+<text x="696.0" y="357.9375" font-size="21" fill="#17324a" text-anchor="middle" font-weight="700">9</text>
+<rect x="774.4000000000001" y="327.375" width="147.8" height="46.125" rx="4" fill="#3366bb"/>
+<text x="848.8000000000001" y="357.9375" font-size="21" fill="white" text-anchor="middle" font-weight="700">17</text>
+<rect x="927.2" y="327.375" width="147.8" height="46.125" rx="4" fill="#b9d7e9"/>
+<text x="1001.6" y="357.9375" font-size="21" fill="#17324a" text-anchor="middle" font-weight="700">13</text>
+<text x="40" y="409.0625" font-size="18" fill="#3366bb" text-anchor="start" font-weight="700">B2  Quote repair</text>
+<rect x="316.0" y="378.5" width="147.8" height="46.125" rx="4" fill="#3366bb"/>
+<text x="390.4" y="409.0625" font-size="21" fill="white" text-anchor="middle" font-weight="700">15</text>
+<rect x="468.8" y="378.5" width="147.8" height="46.125" rx="4" fill="#b9d7e9"/>
+<text x="543.2" y="409.0625" font-size="21" fill="#17324a" text-anchor="middle" font-weight="700">12</text>
+<rect x="621.6" y="378.5" width="147.8" height="46.125" rx="4" fill="#b9d7e9"/>
+<text x="696.0" y="409.0625" font-size="21" fill="#17324a" text-anchor="middle" font-weight="700">9</text>
+<rect x="774.4000000000001" y="378.5" width="147.8" height="46.125" rx="4" fill="#3366bb"/>
+<text x="848.8000000000001" y="409.0625" font-size="21" fill="white" text-anchor="middle" font-weight="700">17</text>
+<rect x="927.2" y="378.5" width="147.8" height="46.125" rx="4" fill="#b9d7e9"/>
+<text x="1001.6" y="409.0625" font-size="21" fill="#17324a" text-anchor="middle" font-weight="700">13</text>
+<text x="40" y="460.1875" font-size="18" fill="#3366bb" text-anchor="start" font-weight="700">B3  Type feedback</text>
+<rect x="316.0" y="429.625" width="147.8" height="46.125" rx="4" fill="#3366bb"/>
+<text x="390.4" y="460.1875" font-size="21" fill="white" text-anchor="middle" font-weight="700">15</text>
+<rect x="468.8" y="429.625" width="147.8" height="46.125" rx="4" fill="#b9d7e9"/>
+<text x="543.2" y="460.1875" font-size="21" fill="#17324a" text-anchor="middle" font-weight="700">13</text>
+<rect x="621.6" y="429.625" width="147.8" height="46.125" rx="4" fill="#b9d7e9"/>
+<text x="696.0" y="460.1875" font-size="21" fill="#17324a" text-anchor="middle" font-weight="700">10</text>
+<rect x="774.4000000000001" y="429.625" width="147.8" height="46.125" rx="4" fill="#3366bb"/>
+<text x="848.8000000000001" y="460.1875" font-size="21" fill="white" text-anchor="middle" font-weight="700">18</text>
+<rect x="927.2" y="429.625" width="147.8" height="46.125" rx="4" fill="#b9d7e9"/>
+<text x="1001.6" y="460.1875" font-size="21" fill="#17324a" text-anchor="middle" font-weight="700">13</text>
+<text x="40" y="511.3125" font-size="18" fill="#3366bb" text-anchor="start" font-weight="700">B4  Role feedback</text>
+<rect x="316.0" y="480.75" width="147.8" height="46.125" rx="4" fill="#3366bb"/>
+<text x="390.4" y="511.3125" font-size="21" fill="white" text-anchor="middle" font-weight="700">16</text>
+<rect x="468.8" y="480.75" width="147.8" height="46.125" rx="4" fill="#b9d7e9"/>
+<text x="543.2" y="511.3125" font-size="21" fill="#17324a" text-anchor="middle" font-weight="700">11</text>
+<rect x="621.6" y="480.75" width="147.8" height="46.125" rx="4" fill="#b9d7e9"/>
+<text x="696.0" y="511.3125" font-size="21" fill="#17324a" text-anchor="middle" font-weight="700">9</text>
+<rect x="774.4000000000001" y="480.75" width="147.8" height="46.125" rx="4" fill="#3366bb"/>
+<text x="848.8000000000001" y="511.3125" font-size="21" fill="white" text-anchor="middle" font-weight="700">19</text>
+<rect x="927.2" y="480.75" width="147.8" height="46.125" rx="4" fill="#3366bb"/>
+<text x="1001.6" y="511.3125" font-size="21" fill="white" text-anchor="middle" font-weight="700">14</text>
+<text x="40" y="562.4375" font-size="18" fill="#007668" text-anchor="start" font-weight="700">B5  Combined</text>
+<rect x="316.0" y="531.875" width="147.8" height="46.125" rx="4" fill="#007668"/>
+<text x="390.4" y="562.4375" font-size="21" fill="white" text-anchor="middle" font-weight="700">15</text>
+<rect x="468.8" y="531.875" width="147.8" height="46.125" rx="4" fill="#b9d7e9"/>
+<text x="543.2" y="562.4375" font-size="21" fill="#17324a" text-anchor="middle" font-weight="700">12</text>
+<rect x="621.6" y="531.875" width="147.8" height="46.125" rx="4" fill="#b9d7e9"/>
+<text x="696.0" y="562.4375" font-size="21" fill="#17324a" text-anchor="middle" font-weight="700">10</text>
+<rect x="774.4000000000001" y="531.875" width="147.8" height="46.125" rx="4" fill="#007668"/>
+<text x="848.8000000000001" y="562.4375" font-size="21" fill="white" text-anchor="middle" font-weight="700">19</text>
+<rect x="927.2" y="531.875" width="147.8" height="46.125" rx="4" fill="#007668"/>
+<text x="1001.6" y="562.4375" font-size="21" fill="white" text-anchor="middle" font-weight="700">14</text>
+<rect x="40" y="606" width="1040" height="1" rx="4" fill="#ccdce7"/>
+<text x="40" y="644" font-size="17" fill="#475e72" text-anchor="start" font-weight="400">Qwen3 8B   /   100 EWT documents</text>
+<rect x="522" y="630" width="16" height="16" rx="4" fill="#475e72"/>
+<text x="547" y="644" font-size="17" fill="#17324a" text-anchor="start" font-weight="400">Control</text>
+<rect x="665" y="630" width="16" height="16" rx="4" fill="#3366bb"/>
+<text x="690" y="644" font-size="17" fill="#17324a" text-anchor="start" font-weight="400">Single strategy</text>
+<rect x="887" y="630" width="16" height="16" rx="4" fill="#007668"/>
+<text x="912" y="644" font-size="17" fill="#17324a" text-anchor="start" font-weight="400">Combined</text>
+</svg>

@@ -1,3 +1,5 @@
+> Historical snapshot before held-out inference. See the [completed study](../../publication/RESULTS.md) for current findings.
+
 # Claims and evidence boundaries
 
 | Claim | Disposition | Basis |
