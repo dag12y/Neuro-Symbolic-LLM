@@ -1,0 +1,228 @@
+{
+  "development": {
+    "accepted": [
+      35,
+      58,
+      66,
+      66,
+      66,
+      69,
+      69,
+      70
+    ],
+    "correction_calls": [
+      0,
+      65,
+      142,
+      108,
+      142,
+      137,
+      137,
+      106
+    ],
+    "correction_tokens": [
+      0,
+      853649,
+      1852456,
+      1426518,
+      1852456,
+      1798105,
+      1795063,
+      1414692
+    ],
+    "tokens": [
+      1268799,
+      2122448,
+      3121255,
+      2695317,
+      3121255,
+      3066904,
+      3063862,
+      2683491
+    ],
+    "accepted_reductions": [
+      0,
+      3,
+      6,
+      6,
+      6,
+      7,
+      5,
+      6
+    ],
+    "arms": [
+      "C0",
+      "C1",
+      "C2",
+      "B1",
+      "B2",
+      "B3",
+      "B4",
+      "B5"
+    ],
+    "depth": [
+      [
+        35,
+        60,
+        63,
+        66
+      ],
+      [
+        35,
+        64,
+        68,
+        70
+      ]
+    ],
+    "sources": [
+      75,
+      68
+    ]
+  },
+  "heldout": {
+    "accepted": [
+      382,
+      403
+    ],
+    "rescued": [
+      134,
+      155
+    ],
+    "correction_calls": [
+      655,
+      447
+    ],
+    "correction_total_tokens": [
+      8081128,
+      5682431
+    ],
+    "total_tokens": [
+      14835861,
+      12437164
+    ],
+    "inference_seconds": [
+      37888.6001409,
+      34070.621433919
+    ],
+    "accepted_reduction": [
+      9,
+      14
+    ],
+    "stopped": [
+      0,
+      103
+    ],
+    "type_feedback": [
+      0,
+      62
+    ],
+    "role_feedback": [
+      0,
+      104
+    ],
+    "quote_edits": [
+      0,
+      10
+    ],
+    "quote_success": [
+      0,
+      1
+    ],
+    "depth": [
+      [
+        248,
+        248
+      ],
+      [
+        353,
+        360
+      ],
+      [
+        379,
+        396
+      ],
+      [
+        382,
+        403
+      ]
+    ],
+    "genres": {
+      "answers": [
+        84,
+        85
+      ],
+      "email": [
+        74,
+        77
+      ],
+      "newsgroup": [
+        65,
+        70
+      ],
+      "reviews": [
+        86,
+        91
+      ],
+      "weblog": [
+        73,
+        80
+      ]
+    },
+    "primary_failures": [
+      {
+        "role": 31,
+        "reference": 22,
+        "quote": 21,
+        "fully empty": 53,
+        "type": 29,
+        "other": 1,
+        "predicate": 1,
+        "truncated": 5,
+        "entities only": 3,
+        "unsupported": 1,
+        "arity": 1
+      },
+      {
+        "role": 18,
+        "reference": 24,
+        "quote": 18,
+        "fully empty": 53,
+        "type": 22,
+        "other": 1,
+        "truncated": 5,
+        "entities only": 4,
+        "unsupported": 1,
+        "arity": 1
+      }
+    ],
+    "paired": {
+      "gain": 25,
+      "loss": 4,
+      "gain_reduced": 3,
+      "joint": 130,
+      "changed": 17
+    },
+    "family_p": 9.250640869140625e-05,
+    "parent_p": 0.0003497898578643799,
+    "interval_pp": [
+      2.1903621269800744,
+      5.530244623728275
+    ],
+    "informative": 22,
+    "physical": [
+      1937,
+      17106793
+    ],
+    "shared": 1365,
+    "stops": [
+      [
+        87,
+        160
+      ],
+      [
+        16,
+        21
+      ]
+    ]
+  }
+}

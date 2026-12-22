@@ -1,0 +1,30 @@
+@page {size:A4;margin:0}
+* {box-sizing:border-box;print-color-adjust:exact}
+body {margin:0;background:#e3ecf0;color:#193349;font:11pt/1.46 "Noto Sans",sans-serif}
+section {width:210mm;min-height:296.8mm;padding:13mm 17mm 20mm;background:white;margin:6mm auto;position:relative;break-after:page}
+section:last-child {break-after:auto}
+header,footer {color:#356074;font-size:8.5pt;font-weight:600;letter-spacing:1.5px}
+header {border-top:4px solid #007765;padding-top:8px;margin-bottom:6mm}
+span {float:right}
+footer {position:absolute;bottom:10mm;left:17mm;right:17mm;border-top:1px solid #bbcdd3;padding-top:7px;letter-spacing:.5px}
+h1,h2 {font-family:"Noto Serif",serif;letter-spacing:-.5px;color:#183751;line-height:1.16;margin:0 0 5mm}
+h1 {font-size:24pt} h2 {font-size:22pt}
+h3 {color:#006951;font-size:12pt;margin:4.3mm 0 1.4mm}
+strong {color:#006951}
+p {margin:0 0 3mm}
+blockquote {margin:4mm 0;padding:3.5mm 4mm;background:#e7f5f0;border-left:4px solid #007765;font-size:11.7pt}
+blockquote p {margin:0}
+table {font-size:10pt;width:100%;border-collapse:collapse;margin:3.5mm 0}
+td,th {padding:4px 7px;text-align:right;font-variant-numeric:tabular-nums;border-bottom:1px solid #dbe5e8}
+th {color:white;background:#234462}
+tr:nth-child(even) {background:#f1f6f8}
+tr>*:first-child {text-align:left}
+img {display:block;max-width:100%;max-height:91mm;margin:4mm auto}
+a {color:#006957;text-underline-offset:2px}
+code {font-size:9.6pt}
+ul,ol {margin:2mm 0;padding-left:6mm} li {margin-bottom:1.7mm}
+@media print {section {margin:0}body {background:white}}
+@media screen and (max-width:800px){section {width:100%;padding:16px;min-height:0;overflow:auto}footer {position:static;margin-top:12px}header,footer {letter-spacing:0}table {font-size:9pt}}
+section:only-child {font-size:10.7pt;line-height:1.36}
+section:only-child h1 {font-size:22pt}
+section:only-child blockquote {font-size:11pt}
